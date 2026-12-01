@@ -1,7 +1,7 @@
 // Format migrations. Each entry takes a song at that format_version and returns it one version on.
 // `migrate` runs them in order, so a file from any older build opens in this one.
 
-import { FORMAT_VERSION, DEGREES } from "./rails.js";
+import { FORMAT_VERSION, DEGREES, TONICS } from "./rails.js";
 
 const MIGRATIONS = {
   // 1 -> 2: degree chord IDs are stored in upper case, as the spec always said (version 1 files in
@@ -11,6 +11,23 @@ const MIGRATIONS = {
     const sections = Object.fromEntries(Object.entries(song.sections || {}).map(([sid, s]) =>
       [sid, { ...s, chords: (s.chords || []).map((c) => ({ ...c, chord: fix(c.chord) })) }]));
     return { ...song, sections, format_version: 2 };
+  },
+  // 2 -> 3: key and tempo move to the song. The song takes those of its first section, and every
+  // section keeps only its difference: semitones (the nearest way round), its mode if it is
+  // another one, and a BPM change. Nothing sounds different.
+  2(song) {
+    const first = song.sections?.[song.arrangement?.[0]?.section] ?? Object.values(song.sections || {})[0] ?? {};
+    const tonic = first.tonic ?? "C", mode = first.mode ?? "ionian", bpm = first.bpm ?? 112;
+    const sections = Object.fromEntries(Object.entries(song.sections || {}).map(([sid, { tonic: t, mode: m, bpm: b, ...rest }]) => {
+      const transpose = ((TONICS[t] - TONICS[tonic] + 18) % 12) - 6;
+      if (!(t in TONICS)) rest.tonic = t; // left in place so that validation names it
+      else if (transpose) rest.transpose = transpose;
+      if (m !== mode) rest.mode = m;
+      if (b !== bpm) rest.tempo = { unit: "bpm", by: b - bpm };
+      return [sid, rest];
+    }));
+    const { format, format_version, rails_version, id, title, ...others } = song;
+    return { format, format_version: 3, rails_version, id, title, tonic, mode, bpm, ...others, sections };
   },
 };
 

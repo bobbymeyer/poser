@@ -3,6 +3,7 @@
 // Instances of the same section are linked: they share everything except leads.
 
 import { TONICS } from "../core/rails.js";
+import { keyed } from "../core/theory.js";
 import { setBars, prune } from "./patternOps.js";
 
 export const SECTION_TEMPLATES = [
@@ -93,8 +94,8 @@ export function removeInstance(song, index) {
 export function describeArrangement(song) {
   const seen = new Map();
   return song.arrangement.map((inst, index) => {
-    const s = song.sections[inst.section];
-    const prev = index ? song.sections[song.arrangement[index - 1].section] : null;
+    const s = keyed(song, song.sections[inst.section]);
+    const prev = index ? keyed(song, song.sections[song.arrangement[index - 1].section]) : null;
     const ordinal = (seen.get(inst.section) || 0) + 1;
     seen.set(inst.section, ordinal);
     const lift = prev ? ((TONICS[s.tonic] - TONICS[prev.tonic] + 18) % 12) - 6 : 0;

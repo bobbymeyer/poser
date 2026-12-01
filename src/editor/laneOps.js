@@ -48,7 +48,7 @@ export function addLane(song, role) {
   return touch({ ...song, soundfonts, lanes: [...song.lanes, lane] });
 }
 
-/** Delete a lane, with its clips in every section and its lead notes in every instance. */
+/** Delete a lane, with its clips in every section and its lead notes and activity cells in every instance. */
 export function removeLane(song, laneId) {
   if (!song.lanes.some((l) => l.id === laneId)) return song;
   const sections = Object.fromEntries(Object.entries(song.sections).map(([id, s]) => {
@@ -56,9 +56,11 @@ export function removeLane(song, laneId) {
     return [id, { ...s, clips }];
   }));
   const arrangement = song.arrangement.map((a) => {
-    if (!a.leads?.[laneId]) return a;
+    if (!a.leads?.[laneId] && !a.activity?.[laneId]) return a;
     const { [laneId]: _, ...leads } = a.leads;
-    return { ...a, leads };
+    const next = { ...a, leads };
+    if (a.activity) { const { [laneId]: __, ...activity } = a.activity; next.activity = activity; }
+    return next;
   });
   return prune(touch({ ...song, lanes: song.lanes.filter((l) => l.id !== laneId), sections, arrangement }));
 }

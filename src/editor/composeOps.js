@@ -6,7 +6,7 @@
 // comes back (a a' b a'), because a melody needs repetition before it needs variety.
 
 import { TONICS, MODES, METERS } from "../core/rails.js";
-import { pitchAtOrAbove, leadDegrees } from "../core/theory.js";
+import { pitchAtOrAbove, leadDegrees, keyed } from "../core/theory.js";
 import { resolveChords } from "../core/resolve.js";
 
 const mod = (n, m) => ((n % m) + m) % m;
@@ -44,7 +44,8 @@ function weighted(rand, items, weightOf) {
  * What the generators need to know about a section and a lead lane. Pitches are scale indices
  * `k` (octave * 7 + degree - 1), the same count the lead roll moves notes by.
  */
-function context(song, section, lane) {
+function context(song, stored, lane) {
+  const section = keyed(song, stored);
   const bar = METERS[section.meter].barTicks, len = section.bars * bar;
   const scale = MODES[section.mode];
   const base = pitchAtOrAbove(TONICS[section.tonic], lane.register[0]);

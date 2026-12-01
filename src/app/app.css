@@ -338,3 +338,23 @@ button.chip { font-weight: 400; cursor: pointer; text-align: left; }
 .dialog code { font: 12px var(--mono); background: var(--ground); padding: 1px 5px; border-radius: 4px; }
 @media (max-width: 760px) { .welcome { margin-left: 12px; margin-right: 12px; } }
 .arr-tools select { max-width: 190px; }
+
+/* Texture grid: lanes down, arrangement instances across */
+.texture { margin-top: 18px; }
+.tex-scroll { overflow-x: auto; margin-top: 6px; }
+.texture table { border-collapse: separate; border-spacing: 3px; font-size: 13px; }
+.texture th { font-weight: 500; text-align: left; white-space: nowrap; padding: 2px 8px 2px 0; }
+.texture thead tr:first-child th { cursor: pointer; text-align: center; padding: 2px 6px; min-width: 64px; }
+.texture thead th.active { text-decoration: underline; }
+.texture td { text-align: center; }
+.texture select { padding: 2px 4px; font-size: 13px; }
+.tex-cell { width: 100%; min-width: 64px; height: 26px; padding: 0; border: 1px solid #CFCBC0; border-radius: 4px; background: var(--card); display: flex; align-items: flex-end; overflow: hidden; }
+.tex-cell i { display: block; width: 100%; background: var(--ink); opacity: .75; }
+.tex-cell.lv-silent i { height: 0; }
+.tex-cell.lv-sparse i { height: 33%; }
+.tex-cell.lv-medium i { height: 66%; }
+.tex-cell.lv-full i { height: 100%; }
+.tex-cell.set { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+.tag.level { cursor: pointer; border: 1px solid var(--ink); background: none; padding: 1px 6px; font-size: 11px; }
+.pat-tools .sep { width: 1px; height: 18px; background: #CFCBC0; margin: 0 6px; }
+.pat-tools select { padding: 2px 4px; font-size: 13px; }

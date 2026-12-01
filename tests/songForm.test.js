@@ -9,6 +9,8 @@ import { leadDegrees, leadPitch } from "../src/core/theory.js";
 import { resolveSong, resolveChords } from "../src/core/resolve.js";
 import { validateSong } from "../src/core/validate.js";
 import { MODES } from "../src/core/rails.js";
+import { sectionKey, keyed } from "../src/core/theory.js";
+import { setTranspose, setSectionTempo } from "../src/editor/keyOps.js";
 
 const BAR = 1920;
 const form = (id) => SONG_FORMS.find((f) => f.id === id);
@@ -17,15 +19,16 @@ const names = (song) => song.arrangement.map((a) => song.sections[a.section].nam
 describe("song forms", () => {
   it("lays a new song out as a whole arrangement, in its key and tempo, with chords everywhere", () => {
     const start = newProject();
-    start.sections.s_1.tonic = "E";
-    start.sections.s_1.bpm = 96;
+    start.tonic = "E";
+    start.bpm = 96;
     const { song, index } = applySongForm(start, 0, form("full"));
     expect(names(song)).toEqual(["Intro", "Verse", "Chorus", "Verse", "Chorus", "Bridge", "Chorus", "Outro"]);
     expect(index).toBe(1);
     expect(song.arrangement[1].id).toBe("i_1");
     expect(Object.keys(song.sections)).toHaveLength(5);
     for (const s of Object.values(song.sections)) {
-      expect([s.tonic, s.mode, s.bpm]).toEqual(["E", "ionian", 96]);
+      expect(sectionKey(song, s)).toEqual({ tonic: "E", mode: "ionian", bpm: 96 });
+      expect([s.transpose, s.mode, s.tempo]).toEqual([undefined, undefined, undefined]);
       expect(s.chords.length).toBeGreaterThan(0);
       expect(s.chords.at(-1).start + s.chords.at(-1).len).toBe(s.bars * BAR);
     }
@@ -70,7 +73,9 @@ describe("song forms", () => {
     const start = newProject();
     const { song } = applySongForm(start, 0, form("full"), [mine]);
     const chorus = Object.values(song.sections).find((s) => s.name === "Chorus"), bridge = Object.values(song.sections).find((s) => s.name === "Bridge");
-    expect(chorus).toMatchObject({ bars: 4, tonic: "C", mode: "ionian", bpm: 112 });
+    expect(chorus.bars).toBe(4);
+    expect(sectionKey(song, chorus)).toEqual({ tonic: "C", mode: "ionian", bpm: 112 });
+    expect(validateSong(song).ok).toBe(true);
     expect(chorus.chords.map((c) => c.chord)).toEqual(["IV"]);
     expect(Object.keys(bridge.clips).sort()).toEqual(Object.keys(start.sections.s_1.clips).sort());
     expect(bridge.chords.map((c) => c.chord)).toEqual(["VI", "IV", "I", "V"]);
@@ -113,9 +118,10 @@ describe("pentatonic lead lanes", () => {
       let song = newProject();
       let s = { chords: [], caret: 0 };
       for (const id of ["I", "V", "VI", "IV", "II", "VII", "III", "I"]) s = enter(s.chords, 8 * BAR, s.caret, id, BAR);
-      Object.assign(song.sections.s_1, { chords: s.chords, mode });
+      Object.assign(song.sections.s_1, { chords: s.chords });
+      song.mode = mode;
       song = setLeadScale(song, "l_lead1", "pentatonic");
-      const section = song.sections.s_1, lane = song.lanes.find((l) => l.id === "l_lead1"), kept = leadDegrees(mode, "pentatonic");
+      const section = keyed(song, song.sections.s_1), lane = song.lanes.find((l) => l.id === "l_lead1"), kept = leadDegrees(mode, "pentatonic");
       const chordPcs = (tick) => { const c = resolveChords(song, section).find((x) => tick >= x.start && tick < x.end).chord; return c.intervals.map((iv) => (c.rootPc + iv) % 12); };
       for (let seed = 1; seed <= 30; seed++) {
         const notes = suggestMelody(song, section, lane, seed);

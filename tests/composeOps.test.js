@@ -3,7 +3,7 @@ import { newProject } from "../src/editor/template.js";
 import { enter } from "../src/editor/chordOps.js";
 import { editLead } from "../src/editor/liveOps.js";
 import { rng, suggestMelody, developMotif, motifSpan, addPassOp, fillFromOp } from "../src/editor/composeOps.js";
-import { leadPitch } from "../src/core/theory.js";
+import { leadPitch, keyed } from "../src/core/theory.js";
 import { resolveChords } from "../src/core/resolve.js";
 import { MODES, TONICS, METERS } from "../src/core/rails.js";
 import { validateSong } from "../src/core/validate.js";
@@ -13,14 +13,16 @@ const SEEDS = Array.from({ length: 40 }, (_, i) => i * 7919 + 1);
 
 function songWith(ids = ["I", "V", "VI", "IV"], patch = {}) {
   const song = newProject();
-  Object.assign(song.sections.s_1, patch);
+  const { tonic = song.tonic, mode = song.mode, ...rest } = patch;
+  Object.assign(song, { tonic, mode });
+  Object.assign(song.sections.s_1, rest);
   const sec = song.sections.s_1, len = sec.bars * METERS[sec.meter].barTicks;
   let s = { chords: [], caret: 0 };
   for (const id of ids) s = enter(s.chords, len, s.caret, id, len / ids.length);
   sec.chords = s.chords;
   return song;
 }
-const parts = (song) => ({ section: song.sections.s_1, lane: song.lanes.find((l) => l.role === "lead") });
+const parts = (song) => ({ section: keyed(song, song.sections.s_1), lane: song.lanes.find((l) => l.role === "lead") });
 
 /** Pitch classes of the chord sounding at `tick`, or null on a rest. */
 function chordPcs(song, section, tick) {

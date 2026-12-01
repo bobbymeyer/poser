@@ -3,7 +3,7 @@ import { soundLabel } from "./SoundPanel.jsx";
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 
 /** One lane of the stack: header on the left, its clips drawn against the section's time axis. */
-export default function LaneRow({ lane, section, len, notes, patterns, selected, onSelect, onPatch }) {
+export default function LaneRow({ lane, section, len, notes, patterns, selected, onSelect, onPatch, level = "full", onLevel }) {
   const clips = section.clips[lane.id] || [];
   const pct = (t) => `${(t / len) * 100}%`;
   const kit = lane.role === "kit";
@@ -30,6 +30,10 @@ export default function LaneRow({ lane, section, len, notes, patterns, selected,
         <div className={`instrument${sound.bad ? " bad" : ""}`} title={sound.text}>{sound.text}</div>
         <div className="lane-tags">
           {!kit && lane.mono && <span className={`tag${lane.mono.on ? " dark" : ""}`}>{lane.mono.on ? "MONO" : "POLY"}</span>}
+          {level !== "full" && (
+            <button className="tag level" data-testid="lane-level" onClick={stop(onLevel)}
+              title="How much of this lane plays in this section of the song (set in the Overview's texture grid). Click to step it">{level.toUpperCase()}</button>
+          )}
           <input type="range" className="vol" aria-label={`${lane.name} volume`} min="0" max="127" value={lane.volume}
             onClick={(e) => e.stopPropagation()} onChange={(e) => onPatch({ volume: +e.target.value }, `${lane.id}:volume`)} />
           <button className={`ms${lane.mute ? " on" : ""}`} aria-label={`Mute ${lane.name}`} aria-pressed={lane.mute} onClick={stop(() => onPatch({ mute: !lane.mute }))}>M</button>

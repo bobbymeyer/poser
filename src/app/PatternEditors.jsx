@@ -4,7 +4,7 @@ import { PAD_NAMES, FACTORY_BY_ID } from "../factory/patterns.js";
 import {
   lanePatterns, linkCount, editPattern, makeUnique, blankPattern, applyEntry, setFill, setLane, libraryFor, stepCount,
   cycleHit, clearHit, notesOf, toggleNote, setNoteLen, setGrid, setPatternBars,
-  rotatePattern, thinPattern, varyPattern, generateFill,
+  rotatePattern, combinePattern, onsetSteps, chanceRhythm, thinPattern, varyPattern, generateFill,
 } from "../editor/patternOps.js";
 import { engine } from "../audio/engine.js";
 
@@ -72,18 +72,61 @@ function Library({ song, lane, slot, currentId, saved, onPick, onPreview }) {
 
 const newSeed = () => Math.floor(Math.random() * 2 ** 32);
 
-/** One-click variations of the pattern on screen. `children` adds buttons of the editor's own. */
-function Variations({ edit, linked, children }) {
+/** The rhythms a pattern can be combined with: every other lane's pattern in this section, a kit pad at a time. */
+function rhythmSources(song, section, laneId) {
+  const out = [];
+  for (const lane of song.lanes) {
+    const pattern = song.patterns[lanePatterns(section, lane.id).main];
+    if (!pattern || lane.role === "lead") continue;
+    if (pattern.kind !== "drum") { if (lane.id !== laneId && pattern.steps.length) out.push({ id: lane.id, label: lane.name, pattern, pad: null }); continue; }
+    for (const pad of [...new Set(pattern.hits.map((h) => h.pad))].sort((x, y) => x - y))
+      out.push({ id: `${lane.id}:${pad}`, label: `${lane.id === laneId ? "" : `${lane.name}: `}${PAD_NAMES[pad - 1]}`, pattern, pad, own: lane.id === laneId });
+  }
+  return out;
+}
+
+const COMBINE_LABEL = { minus: "Remove where it plays", and: "Keep only where it plays", or: "Add where it plays", gaps: "Add in its gaps" };
+
+/** One-click variations of the pattern on screen. `children` adds buttons of the editor's own. `kit` adds a pad to work on. */
+function Variations({ edit, linked, children, sources = [], kit = false }) {
+  const [pad, setPad] = useState(1), [mode, setMode] = useState("minus"), [from, setFrom] = useState(""), [density, setDensity] = useState("medium");
+  const usable = sources.filter((x) => !(x.own && x.pad === pad));
+  const source = usable.find((x) => x.id === from) ?? usable[0];
+  const target = kit ? pad : null;
   return (
-    <div className="pat-tools" data-testid="pat-tools">
-      <span className="count">Variations</span>
-      <button onClick={() => edit((p) => rotatePattern(p, -1))} title="Slide everything one step earlier" aria-label="Shift one step earlier">◀ Shift</button>
-      <button onClick={() => edit((p) => rotatePattern(p, 1))} title="Slide everything one step later" aria-label="Shift one step later">Shift ▶</button>
-      <button onClick={() => edit((p) => thinPattern(p, newSeed()))} title="Take out about half of the least important notes. The bar line stays">Thin</button>
-      <button onClick={() => edit((p) => varyPattern(p, newSeed()))} title="Change about a third of the off-beat notes. The bar line and half bar stay">Vary</button>
-      {children}
-      <span className="hint">Each press is one undo step.{linked ? " This pattern is linked: use Make unique first to change it here only." : ""}</span>
-    </div>
+    <>
+      <div className="pat-tools" data-testid="pat-tools">
+        <span className="count">Variations</span>
+        <button onClick={() => edit((p) => rotatePattern(p, -1))} title="Slide everything one step earlier" aria-label="Shift one step earlier">◀ Shift</button>
+        <button onClick={() => edit((p) => rotatePattern(p, 1))} title="Slide everything one step later" aria-label="Shift one step later">Shift ▶</button>
+        <button onClick={() => edit((p) => thinPattern(p, newSeed()))} title="Take out about half of the least important notes. The bar line stays">Thin</button>
+        <button onClick={() => edit((p) => varyPattern(p, newSeed()))} title="Change about a third of the off-beat notes. The bar line and half bar stay">Vary</button>
+        {children}
+        <span className="hint">Each press is one undo step.{linked ? " This pattern is linked: use Make unique first to change it here only." : ""}</span>
+      </div>
+      <div className="pat-tools" data-testid="pat-rhythm">
+        <span className="count">Rhythm</span>
+        {kit && (
+          <select aria-label="Pad to change" data-testid="rhythm-pad" value={pad} onChange={(e) => setPad(+e.target.value)}>
+            {PAD_NAMES.map((name, i) => <option key={name} value={i + 1}>{name}</option>)}
+          </select>
+        )}
+        <select aria-label="How to combine" data-testid="combine-mode" value={mode} onChange={(e) => setMode(e.target.value)}>
+          {Object.entries(COMBINE_LABEL).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+        </select>
+        <select aria-label="Combine with" data-testid="combine-from" value={source?.id ?? ""} onChange={(e) => setFrom(e.target.value)} disabled={!usable.length}>
+          {usable.length ? usable.map((x) => <option key={x.id} value={x.id}>{x.label}</option>) : <option value="">nothing to combine with</option>}
+        </select>
+        <button data-testid="combine-apply" disabled={!source} onClick={() => edit((p) => combinePattern(p, onsetSteps(p, source.pattern, source.pad), mode, target))}
+          title="Combines this rhythm with another lane's or pad's in this section. Places are compared in time, so different grids work. Added notes take the chord tones this pattern last played">Combine</button>
+        <span className="sep" />
+        <select aria-label="Chance rhythm density" data-testid="chance-density" value={density} onChange={(e) => setDensity(e.target.value)}>
+          <option value="sparse">Sparse</option><option value="medium">Medium</option><option value="busy">Busy</option>
+        </select>
+        <button data-testid="chance-apply" onClick={() => edit((p) => chanceRhythm(p, newSeed(), density, target))}
+          title={`Rewrites ${kit ? "this pad's hits" : "where the notes fall"} by chance: short gaps are common and long ones rare, so notes come in bursts with rests between. ${kit ? "" : "The pattern keeps what it plays, in order; each note lasts one step. "}Press again for another`}>Chance rhythm</button>
+      </div>
+    </>
   );
 }
 
@@ -148,7 +191,7 @@ export function DrumEditor({ song, sectionId, lane, onSong, onPreview, saved = [
         </div>
       ) : <p className="hint">This lane has no pattern. Pick a groove below.</p>}
       {pattern && (
-        <Variations edit={edit} linked={linkCount(song, id) > 1}>
+        <Variations edit={edit} linked={linkCount(song, id) > 1} kit sources={rhythmSources(song, section, lane.id)}>
           <button disabled={!ids.main || section.bars < 2} title="Writes a fill for the last bar from this groove: the groove's first half, then snare and toms building to the bar line"
             onClick={() => { onSong(generateFill(song, sectionId, lane.id, newSeed())); setSlot("fill"); }}>{ids.fill ? "New fill" : "Generate fill"}</button>
         </Variations>
@@ -231,7 +274,7 @@ export function StepEditor({ song, sectionId, lane, onSong, onPreview, saved = [
           </div>
         </div>
       ) : <p className="hint">This lane has no pattern. Pick one below.</p>}
-      {pattern && <Variations edit={edit} linked={linkCount(song, id) > 1} />}
+      {pattern && <Variations edit={edit} linked={linkCount(song, id) > 1} sources={rhythmSources(song, section, lane.id)} />}
       <p className="hint legend">Rows are chord tones counted up from the bottom of the voicing; rows past the top of the chord wrap up an octave. Click to add a note and drag right to hold it. Click a note to remove it. ⇧ click is louder, ⌥ click is softer. ↑ marks a note played an octave up.{lane.mono?.on ? ` This lane is mono (${lane.mono.priority} note wins), so notes stacked on the same step are filtered at playback.` : ""}</p>
       <Library song={song} lane={lane} slot="main" currentId={id} saved={saved}
         onPick={(e) => onSong(applyEntry(song, sectionId, lane, e))}

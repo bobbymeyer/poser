@@ -39,13 +39,13 @@ export function newProject() {
   const use = ["pt_rock16", "pt_fill1", "pt_bass8", "pt_pad1"];
   return {
     format: "song", format_version: FORMAT_VERSION, rails_version: RAILS_VERSION,
-    id: newId("prj"), title: "Untitled song", created_at: now, updated_at: now,
+    id: newId("prj"), title: "Untitled song", tonic: "C", mode: "ionian", bpm: 112, created_at: now, updated_at: now,
     settings: { minor_dominant: true, master_volume: 100 },
     soundfonts: [FACTORY_SOUNDFONT],
     lanes: [lane("kit", sf), lane("bass", sf), lane("pad", sf), lane("lead", sf)],
     patterns: Object.fromEntries(use.map((id) => [id, structuredClone(FACTORY_BY_ID[id].pattern)])),
     sections: {
-      s_1: { name: "Verse", bars, meter: "4/4", tonic: "C", mode: "ionian", bpm: 112, ramp_to_next: false, chords: [],
+      s_1: { name: "Verse", bars, meter: "4/4", ramp_to_next: false, chords: [],
         clips: {
           l_kit: [{ pattern: "pt_rock16", start: 0, len: len - bar }, { pattern: "pt_fill1", start: len - bar, len: bar }],
           l_bass: [{ pattern: "pt_bass8", start: 0, len }],
