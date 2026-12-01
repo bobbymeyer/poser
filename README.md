@@ -153,7 +153,8 @@ Two buttons under the lead roll, "Write for me". Both are pure functions of the 
 | --- | --- |
 | Suggest melody | Writes a melody across the section as a new pass: one phrase of two bars (one in a section shorter than four), then that phrase again with a new ending, a contrasting phrase on the same rhythm, and a return that ends the section |
 | Develop selection | Takes the selected notes as the phrase (rounded out to whole bars) and fills the rest of the section from it the same way. It replaces the notes after the phrase |
-| Try another | Replaces the last result with a different one |
+| Sparse / Medium / Busy | How many notes "Suggest melody" writes: mostly quarters and halves, the default mix, or mostly eighths. "Develop selection" keeps the rhythm of the selected notes, so the switch does not change it |
+| Try another | Replaces the last result with a different one, at the current setting |
 
 Rules as built:
 

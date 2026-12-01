@@ -91,6 +91,19 @@ describe("suggesting a melody", () => {
     }
   });
 
+  it("writes fewer notes when sparse and more when busy, under the same rules", () => {
+    const song = songWith(), { section, lane } = parts(song);
+    const total = (density) => SEEDS.reduce((sum, seed) => sum + suggestMelody(song, section, lane, seed, { density }).length, 0);
+    expect(total("sparse")).toBeLessThan(total("medium") * 0.85);
+    expect(total("busy")).toBeGreaterThan(total("medium") * 1.15);
+    expect(suggestMelody(song, section, lane, 5, { density: "medium" })).toEqual(suggestMelody(song, section, lane, 5));
+    for (const density of ["sparse", "busy"]) for (const seed of SEEDS) {
+      const notes = suggestMelody(song, section, lane, seed, { density });
+      for (const n of notes.filter((n) => n.start % (BAR / 2) === 0)) expect(chordPcs(song, section, n.start)).toContain(leadPitch(n, section, lane.register) % 12);
+      expect(notes.at(-1).start + notes.at(-1).len).toBeLessThanOrEqual(8 * BAR);
+    }
+  });
+
   it("still writes a melody over rests and with no chords at all", () => {
     const song = songWith(["I", "rest"]), { section, lane } = parts(song);
     expect(suggestMelody(song, section, lane, 3).length).toBeGreaterThan(4);

@@ -12,6 +12,13 @@ import { resolveChords } from "../core/resolve.js";
 const mod = (n, m) => ((n % m) + m) % m;
 const EIGHTH = 240, BEAT = 480;
 
+/** How busy a suggested melody is: relative weights for an eighth, a quarter, a dotted quarter and a half note. */
+export const DENSITIES = {
+  sparse: { 240: 1, 480: 4, 720: 3, 960: 4 },
+  medium: { 240: 5, 480: 5, 720: 2, 960: 1 },
+  busy: { 240: 10, 480: 3, 720: 1, 960: 0.3 },
+};
+
 /** A seeded random number generator (mulberry32): `next()` gives a number from 0 up to 1. */
 export function rng(seed) {
   let a = seed >>> 0;
@@ -58,13 +65,13 @@ function context(song, section, lane) {
 const inChord = (set, k) => !set || set.has(mod(k, 7));
 
 /** One phrase from nothing: a rhythm in eighths with a breath at the end, then a walk along the scale. */
-function makePhrase(ctx, rand, at, span) {
+function makePhrase(ctx, rand, at, span, lengths) {
   // Rhythm. Short and medium notes are likeliest; the phrase stops a beat or two early.
   const end = span - (span > 2 * BEAT ? (rand() < 0.5 ? BEAT : 2 * BEAT) : 0);
   const slots = [];
   let t = rand() < 0.2 ? EIGHTH : 0;
   while (t < end) {
-    const len = weighted(rand, [EIGHTH, BEAT, 3 * EIGHTH, 2 * BEAT].filter((d) => d <= end - t), (d) => ({ 240: 5, 480: 5, 720: 2, 960: 1 })[d]);
+    const len = weighted(rand, [EIGHTH, BEAT, 3 * EIGHTH, 2 * BEAT].filter((d) => d <= end - t), (d) => lengths[d]);
     slots.push({ t, len });
     t += len;
   }
@@ -208,13 +215,13 @@ const store = (ctx, notes) => notes
 
 /**
  * A melody for a whole section, written against its chords. Phrases are two bars (one bar in a
- * section shorter than four).
+ * section shorter than four). `density` is a key of `DENSITIES`.
  * @returns lead notes `{ start, len, deg, acc, oct, vel }` without a pass
  */
-export function suggestMelody(song, section, lane, seed) {
+export function suggestMelody(song, section, lane, seed, { density = "medium" } = {}) {
   const ctx = context(song, section, lane), rand = rng(seed);
   const span = (section.bars >= 4 ? 2 : 1) * ctx.bar, count = Math.ceil(ctx.len / span);
-  const first = makePhrase(ctx, rand, 0, Math.min(span, ctx.len));
+  const first = makePhrase(ctx, rand, 0, Math.min(span, ctx.len), DENSITIES[density] ?? DENSITIES.medium);
   const rest = develop(ctx, first, 0, span, count, rand);
   // With only one phrase in the section, that phrase gets the cadence.
   const opening = count === 1 ? cadence(ctx, first, 0, ctx.len) : first;
