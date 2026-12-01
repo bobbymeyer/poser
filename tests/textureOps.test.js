@@ -177,3 +177,130 @@ describe("clear", () => {
     expect(clearTexture(song)).toBe(song);
   });
 });
+
+import { setDynamics, setRegister, chainOdds, chainTexture, arcPlan, arcTexture, contrastTexture, CONTRAST, hasTexture } from "../src/editor/textureOps.js";
+
+const far = () => { // sixteen instances of sixteen different sections
+  const base = load(), one = Object.values(base.sections)[0], ids = Array.from({ length: 16 }, (_, i) => `s_${i}`);
+  return { ...base, sections: Object.fromEntries(ids.map((id) => [id, one])), arrangement: ids.map((id) => ({ id: `i_${id}`, section: id, leads: {} })) };
+};
+const stateOf = (a) => [a.register === "high" ? 1 : 0, a.dynamics === "loud" ? 1 : 0, a.density === 5 ? 1 : 0];
+
+describe("loudness and register", () => {
+  it("scale velocities and lift only the chord lanes", () => {
+    const song = load(), notes = (s) => resolveSong(s).notes.filter((n) => n.instance === 0);
+    const plain = notes(song), soft = notes(setDynamics(song, 0, "soft")), loud = notes(setDynamics(song, 0, "loud"));
+    expect(soft.length).toBe(plain.length);
+    expect(soft.every((n, i) => n.vel <= plain[i].vel) && soft.some((n, i) => n.vel < plain[i].vel)).toBe(true);
+    expect(loud.every((n, i) => n.vel >= plain[i].vel && n.vel <= 127) && loud.some((n, i) => n.vel > plain[i].vel)).toBe(true);
+    const high = setRegister(song, 0, "high"), role = (id) => song.lanes.find((l) => l.id === id).role;
+    const key = (n) => `${n.lane}:${n.tick}:${n.pitch}`, was = new Set(plain.map(key));
+    for (const n of notes(high)) {
+      const lifted = ["pad", "comp", "arp"].includes(role(n.lane));
+      expect(was.has(lifted ? key({ ...n, pitch: n.pitch - 12 }) : key(n))).toBe(true);
+    }
+    expect(notes(high).some((n) => !was.has(key(n)))).toBe(true);
+  });
+
+  it("validate, stamp the rails version, clear with null and survive a density change", () => {
+    let song = setRegister(setDynamics(load(), 0, "loud"), 0, "high");
+    expect(song.rails_version).toBe(3);
+    expect(validateSong(song).ok).toBe(true);
+    expect(setDensity(song, 0, 4).arrangement[0]).toMatchObject({ dynamics: "loud", register: "high", density: 4 });
+    expect(setDynamics(song, 0, "huge")).toBe(song);
+    song = setRegister(setDynamics(song, 0, null), 0, null);
+    expect(hasTexture(song)).toBe(false);
+    expect(hasTexture(clearTexture(setDynamics(load(), 0, "soft")))).toBe(false);
+  });
+});
+
+describe("linked states", () => {
+  it("uses the book's odds", () => {
+    // From (f0 g1 d1): f to 1 = 0.475, g stays 1 = 0.4, d to 0 = 0.6.
+    const [f, g, d] = chainOdds([0, 1, 1]);
+    expect(f).toBeCloseTo(0.475); expect(g).toBeCloseTo(0.4); expect(1 - d).toBeCloseTo(0.6);
+  });
+
+  it("is repeatable, validates and gives a returning section the same states", () => {
+    const song = long();
+    expect(chainTexture(song, 9).arrangement).toEqual(chainTexture(song, 9).arrangement);
+    for (const seed of SEEDS) {
+      const next = chainTexture(song, seed), by = new Map();
+      expect(validateSong(next).ok).toBe(true);
+      for (const a of next.arrangement) {
+        expect(a.dynamics && Number.isInteger(a.density)).toBeTruthy();
+        if (by.has(a.section)) expect(stateOf(a)).toEqual(by.get(a.section));
+        by.set(a.section, stateOf(a));
+      }
+    }
+  });
+
+  it("visits every one of the eight textures", () => {
+    const seen = new Set();
+    for (const seed of SEEDS) for (const a of chainTexture(far(), seed).arrangement) seen.add(stateOf(a).join(""));
+    expect(seen.size).toBe(8);
+  });
+});
+
+describe("hold, break, return", () => {
+  it("plans a run, a hold, one break and a return", () => {
+    expect(arcPlan(3)).toEqual(["run", "run", "run"]);
+    expect(arcPlan(5)).toEqual(["run", "run", "hold", "break", "return"]);
+    for (let n = 4; n < 20; n++) {
+      const plan = arcPlan(n);
+      expect(plan.join(" ")).toMatch(/^(run )+(hold )+break( return)*$/);
+      expect(plan.length).toBe(n);
+    }
+  });
+
+  it("holds one texture opposite to where the song was, then leaves it", () => {
+    const song = far(), plan = arcPlan(16);
+    for (const seed of SEEDS) {
+      const arr = arcTexture(song, seed).arrangement, states = arr.map(stateOf);
+      expect(validateSong(arcTexture(song, seed)).ok).toBe(true);
+      const first = plan.indexOf("hold"), brk = plan.indexOf("break");
+      expect(states[first]).toEqual(states[first - 1].map((x) => 1 - x));
+      for (let i = first; i < brk; i++) expect(states[i]).toEqual(states[first]);
+      expect(states[brk]).not.toEqual(states[first]);
+    }
+    expect(arcTexture(song, 2).arrangement).toEqual(arcTexture(song, 2).arrangement);
+  });
+});
+
+describe("contrast", () => {
+  const groupLevels = (song, inst) => {
+    const of = (roles) => [...new Set(song.lanes.filter((l) => roles.includes(l.role)).map((l) => laneLevel(inst, l)))];
+    return [of(["kit", "bass"]), of(["pad", "comp", "arp"])];
+  };
+
+  it("gives each group one level per section, never both silent, and validates", () => {
+    const song = far();
+    for (const seed of SEEDS) {
+      const next = contrastTexture(song, seed);
+      expect(validateSong(next).ok).toBe(true);
+      next.arrangement.forEach((inst, i) => {
+        const [r, c] = groupLevels(next, inst);
+        expect(r.length).toBeLessThanOrEqual(1); expect(c.length).toBeLessThanOrEqual(1);
+        expect(r[0] === "silent" && c[0] === "silent").toBe(false);
+        if (i) expect(groupLevels(next, next.arrangement[i - 1])).not.toEqual([r, c]);
+      });
+    }
+  });
+
+  it("prefers contrast, and a returning section resumes its pairing", () => {
+    let same = 0, apart = 0;
+    for (const seed of SEEDS) {
+      const next = contrastTexture(far(), seed);
+      for (const inst of next.arrangement) { const [r, c] = groupLevels(next, inst); if (r[0] === c[0]) same++; else apart++; }
+    }
+    expect(apart).toBeGreaterThan(same * 3);
+    expect(CONTRAST.every((row, i) => row[i] <= Math.max(...row))).toBe(true);
+    const song = long(), next = contrastTexture(song, 4), by = new Map();
+    for (const inst of next.arrangement) {
+      const now = JSON.stringify(groupLevels(next, inst));
+      if (by.has(inst.section)) expect(now).toBe(by.get(inst.section));
+      by.set(inst.section, now);
+    }
+    expect(contrastTexture(song, 4).arrangement).toEqual(next.arrangement);
+  });
+});

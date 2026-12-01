@@ -229,7 +229,11 @@ Two ideas from Iannis Xenakis's *Musiques formelles*: the lanes × time grid of 
 - **Density.** Each instance can take a level from 0 (nearly empty) to 6 (everything). The level gives every lane a cell by its role: at 0 only a thinned pad plays, the bass comes in at 1, kit and arp at 2, comp at 3, and everything is full at 6. Leads always play unless their cell is set to silent. Setting a density resets the cells under it.
 - **Build for me.** Gives every instance a density. The level moves from one section to the next by a step that is usually small and now and then large. A section that comes back stays as it was or grows by one. Each click gives another.
 - **Scatter.** Fills every cell by chance, each on its own, so most cells come out quiet and a few dense. No section is left empty and lead lanes are left alone.
-- **Clear.** Every lane plays in full everywhere.
+- **Loudness and register.** Two more rows above the cells. Loudness makes a whole section soft or loud by scaling every velocity. Register set to high plays the pad, comp and arp lanes an octave up.
+- **Contrast.** After Xenakis's *Duel*. The rhythm lanes (kit, bass) and the chord lanes (pad, comp, arp) each draw a level per section from a table that scores every pairing, high where the two groups contrast and low where they match. A section that comes back resumes its pairing, and two different sections in a row never get the same one.
+- **Linked.** After *Analogique A*. Every section gets a register (as written or high), a loudness (soft or loud) and a density (2 or 5). Each is drawn from the section before, and the rule each one follows is chosen by the other two, so the three move together instead of drifting apart. The odds are the book's. A section that comes back takes the states it had.
+- **Hold, break, return.** The same linked rules, disturbed once: the song runs, is held for one or two sections on the texture with every switch flipped, jumps away from it, then settles back. It needs four or more sections and treats each one separately, repeats included.
+- **Clear.** Every lane plays in full everywhere, at its written loudness and register.
 - **In the section view,** a lane that is not full in the selected instance shows its level as a tag in the lane header. Click the tag to step it.
 
 How it works:
@@ -237,7 +241,7 @@ How it works:
 - **Derived.** Patterns are not changed. The resolver leaves notes out, so playback, the bounce and the `.mid` export all follow the grid, and the lane rows show what is left.
 - **By place in the bar, not by chance.** Medium keeps what falls on an eighth note and drops off-beat ghost hits. Sparse keeps what falls on a beat and drops every ghost hit. A pattern with nothing in those places keeps its strongest places instead, so only a silent cell silences a lane.
 - **Per instance.** The grid is stored on the arrangement instance, so linked instances of one section can differ: the last chorus can be fuller than the first.
-- **Rails version 3.** Setting a density or a cell stamps the song with `rails_version` 3. Earlier builds refuse such a file as using options from a newer version.
+- **Rails version 3.** Setting a density, a cell, a loudness or a register stamps the song with `rails_version` 3. Earlier builds refuse such a file as using options from a newer version.
 
 ## Deploy
 

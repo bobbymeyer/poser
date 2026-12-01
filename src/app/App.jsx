@@ -20,7 +20,7 @@ import LaneRow from "./LaneRow.jsx";
 import { DrumEditor, StepEditor } from "./PatternEditors.jsx";
 import { ArrangementStrip, Overview } from "./Arrangement.jsx";
 import { laneLevel } from "../core/resolve.js";
-import { setDensity, cycleActivity, buildDensities, scatterActivity, clearTexture } from "../editor/textureOps.js";
+import { setDynamics, setRegister, chainTexture, arcTexture, contrastTexture, setDensity, cycleActivity, buildDensities, scatterActivity, clearTexture } from "../editor/textureOps.js";
 import { applyTake } from "../editor/liveOps.js";
 import { createLive, chordIndexAt } from "./live.js";
 import { KeyboardOverlay, BottomBar } from "./Live.jsx";
@@ -251,6 +251,11 @@ export default function App() {
     cell: (i, laneId) => { const { song, inst } = api.cur(); api.replace(cycleActivity(song, i, laneId), inst); },
     buildTexture: () => { const { song, inst } = api.cur(); api.replace(buildDensities(song, Math.floor(Math.random() * 2 ** 32)), inst); },
     scatterTexture: () => { const { song, inst } = api.cur(); api.replace(scatterActivity(song, Math.floor(Math.random() * 2 ** 32)), inst); },
+    dynamics: (i, v) => { const { song, inst } = api.cur(); api.replace(setDynamics(song, i, v), inst); },
+    register: (i, v) => { const { song, inst } = api.cur(); api.replace(setRegister(song, i, v), inst); },
+    chainTexture: () => { const { song, inst } = api.cur(); api.replace(chainTexture(song, Math.floor(Math.random() * 2 ** 32)), inst); },
+    arcTexture: () => { const { song, inst } = api.cur(); api.replace(arcTexture(song, Math.floor(Math.random() * 2 ** 32)), inst); },
+    contrastTexture: () => { const { song, inst } = api.cur(); api.replace(contrastTexture(song, Math.floor(Math.random() * 2 ** 32)), inst); },
     clearTexture: () => { const { song, inst } = api.cur(); api.replace(clearTexture(song), inst); },
     remove: () => { const { song, inst } = api.cur(); api.replace(removeInstance(song, inst), Math.min(inst, song.arrangement.length - 2)); },
   }), [api]);

@@ -3,7 +3,7 @@ import { resolveChords } from "../core/index.js";
 import { SECTION_TEMPLATES } from "../editor/arrangeOps.js";
 import { SONG_FORMS } from "../editor/libraryOps.js";
 import { lanePatterns } from "../editor/patternOps.js";
-import { textureGrid, DENSITY_MAX } from "../editor/textureOps.js";
+import { textureGrid, hasTexture, DENSITY_MAX } from "../editor/textureOps.js";
 
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 const pretty = (id) => id.replace("b", "♭").replace("#", "♯");
@@ -111,7 +111,7 @@ export function ArrangementStrip({ infos, active, playing, ops, library, formLib
  */
 function TextureGrid({ song, infos, active, ops }) {
   const rows = textureGrid(song);
-  const used = song.arrangement.some((a) => a.density !== undefined || a.activity);
+  const used = hasTexture(song);
   return (
     <div className="texture" data-testid="texture">
       <div className="arr-head">
@@ -122,6 +122,12 @@ function TextureGrid({ song, infos, active, ops }) {
             title="Gives every section a density level, moving mostly in small steps with an occasional jump. A section that returns stays as it was or grows. Click again for another">Build for me</button>
           <button data-testid="tex-scatter" onClick={ops.scatterTexture}
             title="Fills every cell by chance, each on its own: most come out quiet and a few dense. Lead lanes are left alone. Click again for another">Scatter</button>
+          <button data-testid="tex-contrast" onClick={ops.contrastTexture}
+            title="Sets the rhythm lanes (kit, bass) against the chord lanes (pad, comp, arp): each section draws a level for each group, and pairings where the two contrast are likelier than ones where they match. A section that returns resumes its pairing. Click again for another">Contrast</button>
+          <button data-testid="tex-chain" onClick={ops.chainTexture}
+            title="Sets register, loudness and density for every section. Each is drawn from the section before, and the three influence one another instead of drifting apart. Click again for another">Linked</button>
+          <button data-testid="tex-arc" onClick={ops.arcTexture}
+            title="The same linked rules, disturbed once: the song runs, is held on a texture far from where it was, jumps away, then settles back. Needs four or more sections. Click again for another">Hold, break, return</button>
           <button data-testid="tex-clear" disabled={!used} onClick={ops.clearTexture} title="Every lane plays in full everywhere">Clear</button>
         </div>
       </div>
@@ -140,6 +146,28 @@ function TextureGrid({ song, infos, active, ops }) {
                     onChange={(e) => ops.density(i, e.target.value === "" ? null : Number(e.target.value))}>
                     <option value="">–</option>
                     {Array.from({ length: DENSITY_MAX + 1 }, (_, d) => <option key={d} value={d}>{d}</option>)}
+                  </select>
+                </td>
+              ))}
+            </tr>
+            <tr>
+              <th title="Scales every velocity in the section">Loudness</th>
+              {song.arrangement.map((inst, i) => (
+                <td key={inst.id}>
+                  <select aria-label={`Loudness of ${infos[i].name}`} data-testid="tex-dynamics" value={inst.dynamics ?? ""}
+                    onChange={(e) => ops.dynamics(i, e.target.value || null)}>
+                    <option value="">–</option><option value="soft">Soft</option><option value="loud">Loud</option>
+                  </select>
+                </td>
+              ))}
+            </tr>
+            <tr>
+              <th title="High plays the pad, comp and arp lanes an octave up">Register</th>
+              {song.arrangement.map((inst, i) => (
+                <td key={inst.id}>
+                  <select aria-label={`Register of ${infos[i].name}`} data-testid="tex-register" value={inst.register ?? ""}
+                    onChange={(e) => ops.register(i, e.target.value || null)}>
+                    <option value="">–</option><option value="high">High</option>
                   </select>
                 </td>
               ))}

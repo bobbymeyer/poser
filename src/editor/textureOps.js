@@ -2,12 +2,15 @@
 // An instance stores a density level (0-6), which gives every lane a level by its role, and
 // single cells the user set by hand. The thinning itself happens in the resolver.
 
-import { ACTIVITY, DENSITY_MAX, DENSITY_TABLE } from "../core/rails.js";
+import { ACTIVITY, DENSITY_MAX, DENSITY_TABLE, DYNAMICS, REGISTERS } from "../core/rails.js";
 import { laneLevel } from "../core/resolve.js";
 import { rng } from "./composeOps.js";
 
 const touch = (song, arrangement) => ({ ...song, arrangement, rails_version: Math.max(song.rails_version, 3), updated_at: new Date().toISOString() });
 const strip = ({ density, activity, ...inst }) => inst;
+const bare = ({ density, activity, dynamics, register, ...inst }) => inst;
+/** True if any instance has a texture setting. */
+export const hasTexture = (song) => song.arrangement.some((a) => a.density !== undefined || a.activity || a.dynamics || a.register);
 
 /** Rows for the grid: one per lane, each with the level and whether the user set it, per instance. */
 export function textureGrid(song) {
@@ -107,8 +110,127 @@ export function scatterActivity(song, seed, mean = 1.2) {
 
 /** Back to every lane playing in full everywhere. */
 export function clearTexture(song) {
-  if (!song.arrangement.some((a) => a.density !== undefined || a.activity)) return song;
-  return { ...song, arrangement: song.arrangement.map(strip), updated_at: new Date().toISOString() };
+  if (!hasTexture(song)) return song;
+  return { ...song, arrangement: song.arrangement.map(bare), updated_at: new Date().toISOString() };
 }
 
-export { ACTIVITY, DENSITY_MAX, DENSITY_TABLE };
+const setField = (song, index, key, value, allowed) => {
+  const inst = song.arrangement[index];
+  if (!inst || (value !== null && !(value in allowed)) || (inst[key] ?? null) === value) return song;
+  const { [key]: _, ...rest } = inst;
+  return touch(song, song.arrangement.map((a, i) => (i === index ? (value === null ? rest : { ...rest, [key]: value }) : a)));
+};
+/** Make an instance `soft` or `loud`, or neither with null. */
+export const setDynamics = (song, index, value) => setField(song, index, "dynamics", value, DYNAMICS);
+/** Play an instance's chord lanes `high`, or as written with null. */
+export const setRegister = (song, index, value) => setField(song, index, "register", value, REGISTERS);
+
+// ---- Linked states, after Xenakis's Analogique A.
+// Three switches per instance: register (as written / high), loudness (soft / loud) and density
+// (thin / thick). Each switch moves by one of two rules, "swap" (likes to change) or "sticky"
+// (likes to stay at 0), and which rule applies is chosen by the other two switches, so the three
+// never drift independently. Numbers are the book's: P(stay at 0), P(stay at 1).
+const SWAP = [0.2, 0.2], STICKY = [0.85, 0.6];
+const THIN = 2, THICK = 5;
+/** Chance that each of the switches [f, g, d] is 1 next, given the states now. */
+export function chainOdds([f, g, d]) {
+  const one = (rule, now) => (now ? rule[1] : 1 - rule[0]);
+  const mean = (a, b, now) => (one(a, now) + one(b, now)) / 2;
+  return [
+    mean(g ? SWAP : STICKY, d ? STICKY : SWAP, f),
+    mean(f ? STICKY : SWAP, d ? STICKY : SWAP, g),
+    mean(f ? STICKY : SWAP, g ? STICKY : SWAP, d),
+  ];
+}
+const stepChain = (rand, state) => chainOdds(state).map((p) => (rand() < p ? 1 : 0));
+const dress = (inst, [f, g, d]) => {
+  const next = { ...bare(inst), dynamics: g ? "loud" : "soft", density: d ? THICK : THIN };
+  if (f) next.register = "high";
+  return next;
+};
+
+/**
+ * Register, loudness and density for every instance, each drawn from the instance before by the
+ * linked rules above. A section that comes back takes the states it had.
+ */
+export function chainTexture(song, seed) {
+  const rand = rng(seed), seen = new Map();
+  let state = [0, 0, 0].map(() => (rand() < 0.5 ? 1 : 0));
+  const arrangement = song.arrangement.map((inst, i) => {
+    if (seen.has(inst.section)) state = seen.get(inst.section);
+    else if (i) state = stepChain(rand, state);
+    seen.set(inst.section, state);
+    return dress(inst, state);
+  });
+  return touch(song, arrangement);
+}
+
+/**
+ * Hold, break, return: the same linked rules, disturbed once. The song starts on the chain, is
+ * then held on one texture as far from where it was as possible (every switch flipped), jumps
+ * away from that texture, and is left to settle back on the chain. Songs of fewer than four
+ * instances just get the chain. Returns the song; `arcPlan` gives the part each instance plays.
+ */
+export function arcPlan(count) {
+  if (count < 4) return Array(count).fill("run");
+  const hold = count >= 7 ? 2 : 1, run = Math.max(1, Math.round((count - hold - 1) / 2));
+  return Array.from({ length: count }, (_, i) => (i < run ? "run" : i < run + hold ? "hold" : i === run + hold ? "break" : "return"));
+}
+export function arcTexture(song, seed) {
+  const rand = rng(seed), plan = arcPlan(song.arrangement.length);
+  let state = [0, 0, 0].map(() => (rand() < 0.5 ? 1 : 0)), held = null;
+  const arrangement = song.arrangement.map((inst, i) => {
+    if (plan[i] === "hold") { held ??= state.map((x) => 1 - x); state = held; }
+    else if (plan[i] === "break") {
+      // A draw from the held texture's own odds, redrawn until it lands somewhere else.
+      let next = held;
+      for (let tries = 0; tries < 8 && next.join() === held.join(); tries++) next = stepChain(rand, held);
+      state = next.join() === held.join() ? [1 - held[0], held[1], held[2]] : next;
+    } else if (i) state = stepChain(rand, state);
+    return dress(inst, state);
+  });
+  return touch(song, arrangement);
+}
+
+// ---- Contrast between two groups of lanes, after Xenakis's Duel.
+// Rhythm lanes (kit, bass) and chord lanes (pad, comp, arp) each take an activity level per
+// section. Every pairing has a score, high where the groups contrast and low where they do the
+// same thing, and pairings are drawn with those scores as weights. Rows: rhythm silent to full;
+// columns: chords silent to full.
+export const CONTRAST = [
+  [0, 1, 2, 3],
+  [1, 1, 3, 4],
+  [2, 3, 2, 4],
+  [3, 5, 4, 2],
+];
+const GROUPS = { kit: 0, bass: 0, pad: 1, comp: 1, arp: 1 };
+
+/**
+ * An activity level for the rhythm lanes and one for the chord lanes in every instance, drawn
+ * from the contrast table. A section that comes back resumes the pairing it had, and two
+ * different sections in a row never get the same pairing. Lead lanes are left as they are.
+ */
+export function contrastTexture(song, seed) {
+  const rand = rng(seed), seen = new Map();
+  const pairs = CONTRAST.flatMap((row, x) => row.map((score, y) => ({ x, y, score }))).filter((p) => p.score > 0);
+  let prev = null;
+  const arrangement = song.arrangement.map((inst) => {
+    let pair = seen.get(inst.section);
+    if (!pair) {
+      const pool = pairs.filter((p) => p !== prev);
+      let at = rand() * pool.reduce((sum, p) => sum + p.score, 0);
+      pair = pool.find((p) => (at -= p.score) < 0) ?? pool.at(-1);
+      seen.set(inst.section, pair);
+    }
+    prev = pair;
+    const { density, activity: old, ...rest } = inst, activity = {};
+    for (const lane of song.lanes) {
+      const want = lane.role in GROUPS ? ACTIVITY[[pair.x, pair.y][GROUPS[lane.role]]] : old?.[lane.id];
+      if (want && want !== "full") activity[lane.id] = want;
+    }
+    return Object.keys(activity).length ? { ...rest, activity } : rest;
+  });
+  return touch(song, arrangement);
+}
+
+export { ACTIVITY, DENSITY_MAX, DENSITY_TABLE, DYNAMICS, REGISTERS };

@@ -1,7 +1,7 @@
 // Resolver: a song document in, a flat list of timed notes out.
 // Everything derived (pitches, swing, mono suppression, tempo map) is computed here and never stored.
 
-import { PPQ, METERS, GRIDS, SWINGS, FEELS, DRUM_VELOCITY, DENSITY_TABLE } from "./rails.js";
+import { PPQ, METERS, GRIDS, SWINGS, FEELS, DRUM_VELOCITY, DENSITY_TABLE, DYNAMICS, REGISTERS, REGISTER_ROLES } from "./rails.js";
 import { resolveChord, bassVoicing, nearestVoicing, tonePitch, leadPitch, swingTick } from "./theory.js";
 
 // Repeatable "randomness" for a lane's feel: a number from -1 to 1, likeliest near 0 (the sum of
@@ -153,6 +153,9 @@ export function resolveSection(song, section, leads = {}, lanes = new Map(song.l
   const sectionLen = section.bars * meter.barTicks;
   const chords = resolveChords(song, section);
   const notes = [];
+  // The instance's loudness scales every velocity; its register lifts the chord lanes.
+  const gain = DYNAMICS[inst?.dynamics] ?? 1, lift = REGISTERS[inst?.register] ?? 0;
+  const out = (n) => notes.push(gain === 1 ? n : { ...n, vel: Math.max(1, Math.min(127, Math.round(n.vel * gain))) });
 
   // Swing comes from the kit lane and is shared by lanes that follow it.
   const kit = song.lanes.find((l) => l.role === "kit");
@@ -173,6 +176,8 @@ export function resolveSection(song, section, leads = {}, lanes = new Map(song.l
     const laneNotes = [];
 
     const voicings = lane.role === "kit" ? null : laneVoicings(chords, lane);
+    const up = REGISTER_ROLES.includes(lane.role) ? lift : 0;
+    const raised = (pitch) => (pitch + up <= 120 ? pitch + up : pitch);
 
     for (const clip of clips) {
       const pattern = song.patterns[clip.pattern];
@@ -203,7 +208,7 @@ export function resolveSection(song, section, leads = {}, lanes = new Map(song.l
             chords.forEach((c, i) => {
               const a = Math.max(t, c.start), b = Math.min(end, c.end);
               if (a >= b || !voicings[i]) return;
-              for (const tone of s.tones) push(a, b, tonePitch(voicings[i], tone, s.oct), s.vel);
+              for (const tone of s.tones) push(a, b, raised(tonePitch(voicings[i], tone, s.oct)), s.vel);
             });
           }
         }
@@ -220,7 +225,7 @@ export function resolveSection(song, section, leads = {}, lanes = new Map(song.l
         });
       }
     }
-    for (const { pad, ...n } of applyFeel(laneNotes, lane, sectionLen)) notes.push(n);
+    for (const { pad, ...n } of applyFeel(laneNotes, lane, sectionLen)) out(n);
   }
 
   // Leads live on the instance and follow the key, never the chord.
@@ -236,7 +241,7 @@ export function resolveSection(song, section, leads = {}, lanes = new Map(song.l
         pitch: leadPitch(n, section, lane.register), vel: n.vel, pass: n.pass, from: n.start,
       });
     }
-    for (const n of applyFeel(leadNotes, lane, sectionLen)) notes.push(n);
+    for (const n of applyFeel(leadNotes, lane, sectionLen)) out(n);
   }
   return notes;
 }

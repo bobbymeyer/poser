@@ -52,6 +52,12 @@ export const DENSITY_TABLE = {
   lead: levels("3333333"),
 };
 
+// Loudness and register of a whole arrangement instance. Loudness scales every velocity; a high
+// register plays the pad, comp and arp lanes an octave up. Added in rails version 3.
+export const DYNAMICS = { soft: 0.78, loud: 1.14 };
+export const REGISTERS = { high: 12 };
+export const REGISTER_ROLES = ["pad", "comp", "arp"];
+
 export const DRUM_VELOCITY = { g: 45, n: 96, a: 120 };
 
 export const DEGREES = ["I", "II", "III", "IV", "V", "VI", "VII"];
