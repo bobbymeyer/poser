@@ -22,7 +22,7 @@ One JSON document per project, stored in IndexedDB and exported as `.song.json`.
 | `lanes` | Song-wide lanes: instrument, zones, mixer, mono/poly, register |
 | `patterns` | Pattern library for this project, so the file is self-contained |
 | `sections` | Section definitions: meter, tonic, mode, BPM, chords, clips |
-| `arrangement` | Ordered instances: `{ id, section, leads }` |
+| `arrangement` | Ordered instances: `{ id, section, leads }`, plus optional `density` and `activity` |
 
 ## Lanes
 
@@ -67,6 +67,10 @@ Rule for shrinking a section: chords and clips that start at or after the new en
 
 Stored on the arrangement instance, never on the section. A note is `{ start, len, deg, acc, oct, vel, pass }`: scale degree 1-7, accidental -1/0/1 for chromatic passing tones, octave relative to the lane's register, and the pass number it was recorded in.
 
+## Texture
+
+Optional, on the arrangement instance. `density` is an integer 0-6 that gives each lane an activity level by its role (the `DENSITY_TABLE` rail). `activity` maps a lane ID to `silent`, `sparse`, `medium` or `full` and overrides the density for that lane; only cells that differ from what the density gives are stored. With neither, every lane plays in full. The notes left out are worked out by the resolver and never stored.
+
 ## Derived, never stored
 
 | Value | Computed from |
@@ -95,7 +99,7 @@ Stored on the arrangement instance, never on the section. A note is `{ start, le
 | --- | --- | --- |
 | 1 | First format | |
 | 2 | Degree chord IDs are always upper case (`VI`, not `vi`). Optional `bank` on SoundFont instruments | Lower-case degree IDs are upper-cased. Lower-case `iv`, the borrowed minor iv, is left alone |
-- `rails_version` increments when allowed-ID lists grow. Version 2 added the lane `feel` presets and `lead_scale`; a song is stamped 2 when a lane first takes either. A file with a higher version than the app reports "uses options from a newer version" and opens read-only.
+- `rails_version` increments when allowed-ID lists grow. Version 2 added the lane `feel` presets and `lead_scale`; a song is stamped 2 when a lane first takes either. Version 3 added the instance `density` and `activity` levels; a song is stamped 3 when either is first set. A file with a higher version than the app reports "uses options from a newer version" and opens read-only.
 - Validate on import against a JSON Schema ([json-schema.org](https://json-schema.org/)) with a validator such as [Ajv](https://ajv.js.org/). Reject unknown IDs and report which field failed.
 
 ## IndexedDB stores

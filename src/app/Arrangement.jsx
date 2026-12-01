@@ -3,6 +3,7 @@ import { resolveChords } from "../core/index.js";
 import { SECTION_TEMPLATES } from "../editor/arrangeOps.js";
 import { SONG_FORMS } from "../editor/libraryOps.js";
 import { lanePatterns } from "../editor/patternOps.js";
+import { textureGrid, DENSITY_MAX } from "../editor/textureOps.js";
 
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 const pretty = (id) => id.replace("b", "♭").replace("#", "♯");
@@ -104,6 +105,66 @@ export function ArrangementStrip({ infos, active, playing, ops, library, formLib
   );
 }
 
+/**
+ * Lanes down, instances across: how much of each lane plays where. The density row sets a whole
+ * column by the lanes' roles; a click on a cell steps that one cell.
+ */
+function TextureGrid({ song, infos, active, ops }) {
+  const rows = textureGrid(song);
+  const used = song.arrangement.some((a) => a.density !== undefined || a.activity);
+  return (
+    <div className="texture" data-testid="texture">
+      <div className="arr-head">
+        <b>Texture</b>
+        <span className="hint">How much of each lane plays in each section. Click a cell to step it: silent, sparse, medium, full.</span>
+        <div className="arr-tools">
+          <button data-testid="tex-build" onClick={ops.buildTexture}
+            title="Gives every section a density level, moving mostly in small steps with an occasional jump. A section that returns stays as it was or grows. Click again for another">Build for me</button>
+          <button data-testid="tex-scatter" onClick={ops.scatterTexture}
+            title="Fills every cell by chance, each on its own: most come out quiet and a few dense. Lead lanes are left alone. Click again for another">Scatter</button>
+          <button data-testid="tex-clear" disabled={!used} onClick={ops.clearTexture} title="Every lane plays in full everywhere">Clear</button>
+        </div>
+      </div>
+      <div className="tex-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th />
+              {infos.map((x, i) => <th key={x.id} className={i === active ? "active" : ""} onClick={() => ops.select(i)}>{x.name}</th>)}
+            </tr>
+            <tr>
+              <th title="0 is nearly empty, 6 is everything. Setting it resets the cells below it">Density</th>
+              {song.arrangement.map((inst, i) => (
+                <td key={inst.id}>
+                  <select aria-label={`Density of ${infos[i].name}`} data-testid="tex-density" value={inst.density ?? ""}
+                    onChange={(e) => ops.density(i, e.target.value === "" ? null : Number(e.target.value))}>
+                    <option value="">–</option>
+                    {Array.from({ length: DENSITY_MAX + 1 }, (_, d) => <option key={d} value={d}>{d}</option>)}
+                  </select>
+                </td>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(({ lane, cells }) => (
+              <tr key={lane.id}>
+                <th>{lane.name}</th>
+                {cells.map((c, i) => (
+                  <td key={infos[i].id}>
+                    <button data-testid="tex-cell" className={`tex-cell lv-${c.level} role-${lane.role}${c.set ? " set" : ""}`}
+                      aria-label={`${lane.name} in ${infos[i].name}: ${c.level}`} title={`${c.level}${c.set ? " (set by hand)" : ""}`}
+                      onClick={() => ops.cell(i, lane.id)}><i /></button>
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 /** The song at a glance: one card per instance, as wide as it is long. */
 export function Overview({ song, resolved, infos, active, playing, ops, onOpen, library, formLibrary }) {
   const { row, start, dropClass } = useReorder({ onMove: ops.move, onCopy: ops.copy });
@@ -156,6 +217,7 @@ export function Overview({ song, resolved, infos, active, playing, ops, onOpen, 
           );
         })}
       </div>
+      <TextureGrid song={song} infos={infos} active={active} ops={ops} />
       <ul className="ov-notes">
         <li><b>Linked instances</b> share a tint and a ×N badge. The selected card has the heavy border.</li>
         <li><b>Changes stand out.</b> A key or tempo chip turns amber on the first section where it differs from the one before.</li>

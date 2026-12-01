@@ -1,6 +1,6 @@
 // JSON Schema for song files, format_version 2 (older files are migrated before they are checked). Enumerations come straight from the rails.
 
-import { TONICS, MODES, METERS, GRIDS, SWINGS, FEELS, LEAD_SCALES, DEGREES, BORROWED, ROLES, MONO_PRIORITIES, SUS } from "./rails.js";
+import { TONICS, MODES, METERS, GRIDS, SWINGS, FEELS, LEAD_SCALES, ACTIVITY, DENSITY_MAX, DEGREES, BORROWED, ROLES, MONO_PRIORITIES, SUS } from "./rails.js";
 
 const int = (minimum, maximum) => ({ type: "integer", minimum, ...(maximum === undefined ? {} : { maximum }) });
 const str = { type: "string", minLength: 1 };
@@ -78,5 +78,8 @@ export const songSchema = obj({
   lanes: { type: "array", items: lane },
   patterns: mapOf(pattern),
   sections: mapOf(section),
-  arrangement: { type: "array", items: obj({ id: str, section: str, leads: mapOf(obj({ notes: { type: "array", items: leadNote } })) }) },
+  arrangement: { type: "array", items: obj({
+    id: str, section: str, leads: mapOf(obj({ notes: { type: "array", items: leadNote } })),
+    density: int(0, DENSITY_MAX), activity: mapOf({ enum: ACTIVITY }),
+  }, ["id", "section", "leads"]) },
 });

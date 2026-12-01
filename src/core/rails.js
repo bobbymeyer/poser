@@ -2,7 +2,7 @@
 // Growing a list means bumping RAILS_VERSION; old files stay valid.
 
 export const FORMAT_VERSION = 2;
-export const RAILS_VERSION = 2;
+export const RAILS_VERSION = 3;
 export const PPQ = 480;
 
 export const TONICS = {
@@ -37,6 +37,20 @@ export const FEELS = { exact: { time: 0, vel: 0 }, light: { time: 8, vel: 8 }, l
 
 // Which scale degrees a lead lane's keys and suggested melodies use. Added in rails version 2.
 export const LEAD_SCALES = ["full", "pentatonic"];
+
+// How much of a lane plays in one arrangement instance, and which level each role takes at each
+// of the seven density levels (0 = nearly empty, 6 = everything). Added in rails version 3.
+export const ACTIVITY = ["silent", "sparse", "medium", "full"];
+export const DENSITY_MAX = 6;
+const levels = (text) => [...text].map((c) => ACTIVITY[c]);
+export const DENSITY_TABLE = {
+  kit: levels("0012233"),
+  bass: levels("0112333"),
+  pad: levels("1233333"),
+  comp: levels("0001233"),
+  arp: levels("0011223"),
+  lead: levels("3333333"),
+};
 
 export const DRUM_VELOCITY = { g: 45, n: 96, a: 120 };
 

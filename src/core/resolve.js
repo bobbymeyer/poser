@@ -1,7 +1,7 @@
 // Resolver: a song document in, a flat list of timed notes out.
 // Everything derived (pitches, swing, mono suppression, tempo map) is computed here and never stored.
 
-import { PPQ, METERS, GRIDS, SWINGS, FEELS, DRUM_VELOCITY } from "./rails.js";
+import { PPQ, METERS, GRIDS, SWINGS, FEELS, DRUM_VELOCITY, DENSITY_TABLE } from "./rails.js";
 import { resolveChord, bassVoicing, nearestVoicing, tonePitch, leadPitch, swingTick } from "./theory.js";
 
 // Repeatable "randomness" for a lane's feel: a number from -1 to 1, likeliest near 0 (the sum of
@@ -40,6 +40,35 @@ function applyFeel(notes, lane, sectionLen) {
   return notes;
 }
 
+/**
+ * How much of `lane` plays in an arrangement instance: the cell the user set, else what the
+ * instance's density level gives the lane's role, else all of it.
+ */
+export function laneLevel(inst, lane) {
+  return inst?.activity?.[lane.id] ?? (Number.isInteger(inst?.density) ? DENSITY_TABLE[lane.role]?.[inst.density] : null) ?? "full";
+}
+
+/**
+ * Which of a pattern's events a thinned lane keeps. `medium` keeps what falls on an eighth note
+ * and drops off-beat ghost hits; `sparse` keeps what falls on a beat and drops every ghost hit.
+ * A pattern with nothing in those places keeps its strongest places instead, so it never goes
+ * quiet unless the lane is silent. Returns a test taking `(tickInPattern, hitLevel)`.
+ */
+function keeper(pattern, level) {
+  if (level === "full") return () => true;
+  const meter = METERS[pattern.meter], step = GRIDS[pattern.grid];
+  const beat = meter.den === 8 ? 720 : 480, unit = level === "sparse" ? beat : 240;
+  const at = (e) => (e.step * step) % meter.barTicks;
+  const events = pattern.kind === "drum" ? pattern.hits : pattern.steps;
+  const ghostOut = (t, lv) => lv === "g" && (level === "sparse" || t % beat !== 0);
+  if (events.some((e) => at(e) % unit === 0 && !ghostOut(at(e), e.lv))) return (t, lv) => t % meter.barTicks % unit === 0 && !ghostOut(t % meter.barTicks, lv);
+  // Nothing on the grid this level keeps: keep the places that divide the bar most evenly.
+  const rank = (t) => [meter.barTicks, meter.barTicks / 2, beat, 240, 120].findIndex((u) => t % u === 0);
+  const ranks = events.map((e) => rank(at(e))).filter((r) => r >= 0);
+  const best = ranks.length ? Math.min(...ranks) : -1;
+  return (t) => rank(t % meter.barTicks) === best;
+}
+
 const LEGATO_OVERLAP = 10; // ticks a cut note is held past the next note-on, for MIDI-out legato
 
 /**
@@ -59,7 +88,7 @@ export function resolveSong(song) {
     instances.push({ id: inst.id, section: inst.section, name: section.name, tick, len, bpm: section.bpm, meter: section.meter });
     if (!tempo.length || tempo.at(-1).bpm !== section.bpm) tempo.push({ tick, bpm: section.bpm });
     if (!meters.length || meters.at(-1).meter !== section.meter) meters.push({ tick, meter: section.meter, ...meter });
-    for (const n of resolveSection(song, section, inst.leads, lanes)) notes.push({ ...n, tick: n.tick + tick, instance: index });
+    for (const n of resolveSection(song, section, inst.leads, lanes, inst)) notes.push({ ...n, tick: n.tick + tick, instance: index });
     tick += len;
   });
 
@@ -115,8 +144,11 @@ export function laneVoicings(chords, lane) {
   });
 }
 
-/** Notes of one section instance, with ticks relative to the section start. */
-export function resolveSection(song, section, leads = {}, lanes = new Map(song.lanes.map((l) => [l.id, l]))) {
+/**
+ * Notes of one section instance, with ticks relative to the section start. `inst` is the
+ * arrangement instance, whose density and activity cells thin or silence lanes; without it every lane plays in full.
+ */
+export function resolveSection(song, section, leads = {}, lanes = new Map(song.lanes.map((l) => [l.id, l])), inst = null) {
   const meter = METERS[section.meter];
   const sectionLen = section.bars * meter.barTicks;
   const chords = resolveChords(song, section);
@@ -135,6 +167,8 @@ export function resolveSection(song, section, leads = {}, lanes = new Map(song.l
   for (const [laneId, clips] of Object.entries(section.clips || {})) {
     const lane = lanes.get(laneId);
     if (!lane) continue;
+    const level = laneLevel(inst, lane);
+    if (level === "silent") continue;
     const swung = canSwing && (lane.role === "kit" || lane.swing_follow);
     const laneNotes = [];
 
@@ -144,7 +178,7 @@ export function resolveSection(song, section, leads = {}, lanes = new Map(song.l
       const pattern = song.patterns[clip.pattern];
       if (!pattern || clip.start >= sectionLen) continue;
       const clipEnd = Math.min(clip.start + clip.len, sectionLen);
-      const step = GRIDS[pattern.grid];
+      const step = GRIDS[pattern.grid], keep = keeper(pattern, level);
       const patLen = pattern.bars * METERS[pattern.meter].barTicks;
       const warp = swung && pattern.grid !== "1/16t" ? (t) => swingTick(t, swingUnit, ratio) : (t) => t;
       const push = (start, end, pitch, vel, extra) => {
@@ -157,13 +191,13 @@ export function resolveSection(song, section, leads = {}, lanes = new Map(song.l
         if (pattern.kind === "drum") {
           for (const hit of pattern.hits) {
             const t = rep + hit.step * step;
-            if (t < clip.start || t >= clipEnd) continue;
+            if (t < clip.start || t >= clipEnd || !keep(hit.step * step, hit.lv)) continue;
             push(t, t + step, lane.pads[hit.pad - 1], DRUM_VELOCITY[hit.lv], { pad: hit.pad });
           }
         } else {
           for (const s of pattern.steps) {
             const t = rep + s.step * step;
-            if (t < clip.start || t >= clipEnd) continue;
+            if (t < clip.start || t >= clipEnd || !keep(s.step * step)) continue;
             const end = Math.min(t + s.len * step, clipEnd);
             // A held step is re-voiced at every chord change it crosses.
             chords.forEach((c, i) => {
@@ -192,7 +226,7 @@ export function resolveSection(song, section, leads = {}, lanes = new Map(song.l
   // Leads live on the instance and follow the key, never the chord.
   for (const [laneId, lead] of Object.entries(leads || {})) {
     const lane = lanes.get(laneId);
-    if (!lane) continue;
+    if (!lane || laneLevel(inst, lane) === "silent") continue;
     const leadNotes = [];
     for (const n of lead.notes || []) {
       if (n.start >= sectionLen) continue;

@@ -19,6 +19,8 @@ import ChordLane from "./ChordLane.jsx";
 import LaneRow from "./LaneRow.jsx";
 import { DrumEditor, StepEditor } from "./PatternEditors.jsx";
 import { ArrangementStrip, Overview } from "./Arrangement.jsx";
+import { laneLevel } from "../core/resolve.js";
+import { setDensity, cycleActivity, buildDensities, scatterActivity, clearTexture } from "../editor/textureOps.js";
 import { applyTake } from "../editor/liveOps.js";
 import { createLive, chordIndexAt } from "./live.js";
 import { KeyboardOverlay, BottomBar } from "./Live.jsx";
@@ -245,6 +247,11 @@ export default function App() {
     addEntry: (entry) => { const { song, inst } = api.cur(); api.replace(addLibrarySection(song, inst, entry), inst + 1); },
     form: (form, library) => { const { song, inst } = api.cur(); const r = applySongForm(song, inst, form, library); api.replace(r.song, r.index); },
     bake: () => { const { song, inst } = api.cur(); api.replace(bake(song, inst), inst); },
+    density: (i, level) => { const { song, inst } = api.cur(); api.replace(setDensity(song, i, level), inst); },
+    cell: (i, laneId) => { const { song, inst } = api.cur(); api.replace(cycleActivity(song, i, laneId), inst); },
+    buildTexture: () => { const { song, inst } = api.cur(); api.replace(buildDensities(song, Math.floor(Math.random() * 2 ** 32)), inst); },
+    scatterTexture: () => { const { song, inst } = api.cur(); api.replace(scatterActivity(song, Math.floor(Math.random() * 2 ** 32)), inst); },
+    clearTexture: () => { const { song, inst } = api.cur(); api.replace(clearTexture(song), inst); },
     remove: () => { const { song, inst } = api.cur(); api.replace(removeInstance(song, inst), Math.min(inst, song.arrangement.length - 2)); },
   }), [api]);
 
@@ -695,6 +702,7 @@ export default function App() {
         {song.lanes.map((lane) => (
           <LaneRow key={lane.id} lane={viewSong.lanes.find((l) => l.id === lane.id)} section={shown} len={len} patterns={viewSong.patterns}
             notes={resolved.notes.filter((n) => n.lane === lane.id)} selected={selected === lane.id}
+            level={laneLevel(song.arrangement[inst], lane)} onLevel={() => ops.cell(inst, lane.id)}
             onSelect={() => setSelected(lane.id)} onPatch={(patch, group) => api.replace(setLane(song, lane.id, patch), undefined, group)} />
         ))}
         <div className="add-lane">

@@ -221,6 +221,24 @@ Pentatonic, as built:
 
 Limits so far: recording only over "Loop section", meter fixed at 4/4 (every factory pattern is 4/4), one pattern per lane per section (plus the kit fill), and pass mute lasts for the session.
 
+## Texture: how much of each lane plays where (`src/editor/textureOps.js`)
+
+Two ideas from Iannis Xenakis's *Musiques formelles*: the lanes × time grid of *Achorripsis*, and the density level with memory that drives the orchestration in his ST program. The **Texture** grid is under the cards in the Overview: lanes down, arrangement instances across.
+
+- **Cells.** Each cell is silent, sparse, medium or full. Click a cell to step it. A cell set by hand has a heavy border.
+- **Density.** Each instance can take a level from 0 (nearly empty) to 6 (everything). The level gives every lane a cell by its role: at 0 only a thinned pad plays, the bass comes in at 1, kit and arp at 2, comp at 3, and everything is full at 6. Leads always play unless their cell is set to silent. Setting a density resets the cells under it.
+- **Build for me.** Gives every instance a density. The level moves from one section to the next by a step that is usually small and now and then large. A section that comes back stays as it was or grows by one. Each click gives another.
+- **Scatter.** Fills every cell by chance, each on its own, so most cells come out quiet and a few dense. No section is left empty and lead lanes are left alone.
+- **Clear.** Every lane plays in full everywhere.
+- **In the section view,** a lane that is not full in the selected instance shows its level as a tag in the lane header. Click the tag to step it.
+
+How it works:
+
+- **Derived.** Patterns are not changed. The resolver leaves notes out, so playback, the bounce and the `.mid` export all follow the grid, and the lane rows show what is left.
+- **By place in the bar, not by chance.** Medium keeps what falls on an eighth note and drops off-beat ghost hits. Sparse keeps what falls on a beat and drops every ghost hit. A pattern with nothing in those places keeps its strongest places instead, so only a silent cell silences a lane.
+- **Per instance.** The grid is stored on the arrangement instance, so linked instances of one section can differ: the last chorus can be fuller than the first.
+- **Rails version 3.** Setting a density or a cell stamps the song with `rails_version` 3. Earlier builds refuse such a file as using options from a newer version.
+
 ## Deploy
 
 `.github/workflows/pages.yml` tests, builds and publishes `dist` to GitHub Pages on every push to `main`, and can be run by hand. bobbymeyer.com proxies `/poser/` to that deploy. Pages has to be switched on once under Settings -> Pages -> Source: GitHub Actions.
