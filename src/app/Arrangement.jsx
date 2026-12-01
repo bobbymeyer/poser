@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { resolveChords } from "../core/index.js";
 import { SECTION_TEMPLATES } from "../editor/arrangeOps.js";
+import { SONG_FORMS } from "../editor/libraryOps.js";
 import { lanePatterns } from "../editor/patternOps.js";
 
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
@@ -41,7 +42,7 @@ function useReorder({ onMove, onCopy }) {
   return { row, start, dropClass };
 }
 
-function Tools({ infos, active, ops, library = [] }) {
+function Tools({ infos, active, ops, library = [], formLibrary = [] }) {
   const pick = (value) => {
     if (!value) return;
     const entry = library.find((e) => e.id === value);
@@ -60,6 +61,12 @@ function Tools({ infos, active, ops, library = [] }) {
         </optgroup>
         {mine.length > 0 && <optgroup label="Your library">{mine.map((e) => <option key={e.id} value={e.id}>{e.name} · {plural(e.section.bars, "bar")}</option>)}</optgroup>}
       </select>
+      <select aria-label="Song form" value="" data-testid="song-form"
+        title="Lays the whole song out in a form. Sections you already have are used by name and linked where they repeat; missing ones are made in this key and tempo, with chords and patterns. Nothing is deleted: sections the form does not use stay at the end"
+        onChange={(e) => { const form = SONG_FORMS.find((f) => f.id === e.target.value); if (form) ops.form(form, formLibrary); }}>
+        <option value="">Song form…</option>
+        {SONG_FORMS.map((f) => <option key={f.id} value={f.id}>{f.name} · {f.parts.length} sections</option>)}
+      </select>
       <button onClick={ops.duplicate} title="Add another linked instance of this section (or Alt-drag a card)">Duplicate (linked)</button>
       <button aria-label="Move earlier" disabled={active === 0} onClick={() => ops.move(active, active - 1)}>◀</button>
       <button aria-label="Move later" disabled={active === infos.length - 1} onClick={() => ops.move(active, active + 1)}>▶</button>
@@ -69,7 +76,7 @@ function Tools({ infos, active, ops, library = [] }) {
 }
 
 /** The arrangement strip above the section view. */
-export function ArrangementStrip({ infos, active, playing, ops, library }) {
+export function ArrangementStrip({ infos, active, playing, ops, library, formLibrary }) {
   const { row, start, dropClass } = useReorder({ onMove: ops.move, onCopy: ops.copy });
   const bars = infos.reduce((n, x) => n + x.bars, 0), cur = infos[active];
   return (
@@ -77,7 +84,7 @@ export function ArrangementStrip({ infos, active, playing, ops, library }) {
       <div className="arr-head">
         <b>Arrangement</b>
         <span className="hint">{plural(bars, "bar")} · {plural(infos.length, "section")} · click selects, drag moves, Alt-drag copies a linked instance</span>
-        <Tools infos={infos} active={active} ops={ops} library={library} />
+        <Tools infos={infos} active={active} ops={ops} library={library} formLibrary={formLibrary} />
       </div>
       <div className="arr-row" ref={row}>
         {infos.map((x, i) => (
@@ -98,7 +105,7 @@ export function ArrangementStrip({ infos, active, playing, ops, library }) {
 }
 
 /** The song at a glance: one card per instance, as wide as it is long. */
-export function Overview({ song, resolved, infos, active, playing, ops, onOpen, library }) {
+export function Overview({ song, resolved, infos, active, playing, ops, onOpen, library, formLibrary }) {
   const { row, start, dropClass } = useReorder({ onMove: ops.move, onCopy: ops.copy });
   const bars = infos.reduce((n, x) => n + x.bars, 0), cur = infos[active];
   const oneTempo = infos.every((x) => x.bpm === infos[0].bpm);
@@ -110,7 +117,7 @@ export function Overview({ song, resolved, infos, active, playing, ops, onOpen, 
       </div>
       <div className="arr-head">
         <span className="mono">{plural(infos.length, "section")} · {plural(bars, "bar")} · {clock(resolved.totalSec)}{oneTempo ? ` at ${infos[0].bpm}` : ""}</span>
-        <Tools infos={infos} active={active} ops={ops} library={library} />
+        <Tools infos={infos} active={active} ops={ops} library={library} formLibrary={formLibrary} />
       </div>
       <div className="ov-row" ref={row}>
         {infos.map((x, i) => {

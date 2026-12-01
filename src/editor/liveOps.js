@@ -63,13 +63,16 @@ export function ensureLead(song) {
   }] };
 }
 
+const ALL_DEGREES = [1, 2, 3, 4, 5, 6, 7];
+
 /**
  * The lead note under key `index` of a lead lane. `window` slides the keys along the scale
  * (0 puts degree 1 on the first key), `octave` shifts everything, `sharp` raises by a semitone.
+ * `degrees` are the scale degrees the keys step through (see `leadDegrees`); all seven by default.
  */
-export function leadKey(index, { window = 0, octave = 0, sharp = false } = {}) {
-  const step = window + index;
-  return { deg: mod(step, 7) + 1, acc: sharp ? 1 : 0, oct: Math.floor(step / 7) + octave };
+export function leadKey(index, { window = 0, octave = 0, sharp = false, degrees = ALL_DEGREES } = {}) {
+  const step = window + index, n = degrees.length;
+  return { deg: degrees[mod(step, n)], acc: sharp ? 1 : 0, oct: Math.floor(step / n) + octave };
 }
 
 /** A MIDI pitch as a lead note: the inverse of `leadPitch`. Out-of-scale pitches become a degree raised a semitone. */

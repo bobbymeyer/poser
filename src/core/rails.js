@@ -35,6 +35,9 @@ export const SWINGS = { straight: 0.5, light: 0.54, medium: 0.58, shuffle: 2 / 3
 // Added in rails version 2.
 export const FEELS = { exact: { time: 0, vel: 0 }, light: { time: 8, vel: 8 }, loose: { time: 16, vel: 14 } };
 
+// Which scale degrees a lead lane's keys and suggested melodies use. Added in rails version 2.
+export const LEAD_SCALES = ["full", "pentatonic"];
+
 export const DRUM_VELOCITY = { g: 45, n: 96, a: 120 };
 
 export const DEGREES = ["I", "II", "III", "IV", "V", "VI", "VII"];

@@ -18,6 +18,13 @@ export function setFeel(song, laneId, feel) {
   return touch({ ...song, rails_version: Math.max(song.rails_version, 2), lanes: song.lanes.map((l) => (l === lane ? { ...l, feel } : l)) });
 }
 
+/** Set which degrees a lead lane's keys and suggested melodies use: "full" or "pentatonic". Stamps the song like `setFeel`. */
+export function setLeadScale(song, laneId, leadScale) {
+  const lane = song.lanes.find((l) => l.id === laneId);
+  if (!lane || (lane.lead_scale ?? "full") === leadScale) return song;
+  return touch({ ...song, rails_version: Math.max(song.rails_version, 2), lanes: song.lanes.map((l) => (l === lane ? { ...l, lead_scale: leadScale } : l)) });
+}
+
 /** Roles a lane can still be added for: one kit, at most two leads, any number of the rest. */
 export const addableRoles = (song) =>
   Object.keys(NAMES).filter((role) => song.lanes.filter((l) => l.role === role).length < (MAX[role] ?? Infinity));

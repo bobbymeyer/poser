@@ -6,7 +6,7 @@
 // comes back (a a' b a'), because a melody needs repetition before it needs variety.
 
 import { TONICS, MODES, METERS } from "../core/rails.js";
-import { pitchAtOrAbove } from "../core/theory.js";
+import { pitchAtOrAbove, leadDegrees } from "../core/theory.js";
 import { resolveChords } from "../core/resolve.js";
 
 const mod = (n, m) => ((n % m) + m) % m;
@@ -57,12 +57,21 @@ function context(song, section, lane) {
     start, end,
     degrees: chord && new Set(chord.intervals.map((iv) => scale.indexOf(mod(chord.rootPc + iv - TONICS[section.tonic], 12))).filter((d) => d >= 0)),
   }));
-  const degreesAt = (tick) => { const c = chords.find((x) => tick >= x.start && tick < x.end); return c?.degrees?.size ? c.degrees : null; };
+  // A pentatonic lane keeps to five degrees. `kept` is null when all seven are in use.
+  const kept = lane.lead_scale === "pentatonic" ? new Set(leadDegrees(section.mode, "pentatonic").map((d) => d - 1)) : null;
+  // The degrees a strong note may take at `tick`: the chord's, within the lane's scale. Null means any.
+  const degreesAt = (tick) => {
+    const c = chords.find((x) => tick >= x.start && tick < x.end), set = c?.degrees?.size ? c.degrees : null;
+    if (!kept) return set;
+    const both = set && new Set([...set].filter((d) => kept.has(d)));
+    return both?.size ? both : kept;
+  };
   const strongUnit = section.meter === "3/4" ? bar : bar / 2;
-  return { bar, len, kLo, kHi, centre: Math.round((kLo + kHi) / 2), degreesAt, strong: (tick) => tick % strongUnit === 0 };
+  return { bar, len, kLo, kHi, centre: Math.round((kLo + kHi) / 2), kept, degreesAt, strong: (tick) => tick % strongUnit === 0 };
 }
 
 const inChord = (set, k) => !set || set.has(mod(k, 7));
+const inScale = (ctx, k) => !ctx.kept || ctx.kept.has(mod(k, 7));
 
 /** One phrase from nothing: a rhythm in eighths with a breath at the end, then a walk along the scale. */
 function makePhrase(ctx, rand, at, span, lengths) {
@@ -87,12 +96,12 @@ function makePhrase(ctx, rand, at, span, lengths) {
     if (k === null) {
       const near = [];
       for (let c = ctx.centre - 3; c <= ctx.centre + 3; c++) if (c >= ctx.kLo && c <= ctx.kHi && inChord(set, c)) near.push(c);
-      k = near.length ? near[Math.floor(rand() * near.length)] : ctx.centre;
+      k = near.length ? near[Math.floor(rand() * near.length)] : [0, 1, -1, 2, -2].map((d) => ctx.centre + d).find((c) => inScale(ctx, c)) ?? ctx.centre;
     } else {
       const rising = slot.t < span / 2;
       const weightOf = (must, repeats = false) => (s) => {
         const to = k + s;
-        if (to < ctx.kLo || to > ctx.kHi) return 0;
+        if (to < ctx.kLo || to > ctx.kHi || !inScale(ctx, to)) return 0;
         const chordTone = inChord(set, to);
         if (must && !chordTone) return 0;
         let w = [1.5, 6, 3, 1.2, 0.8][Math.abs(s)];
@@ -156,7 +165,9 @@ function fold(ctx, notes) {
 
 /**
  * Fit a phrase to the chords where it now sits: a note in the key that lands on a strong beat,
- * is long, or ends the phrase moves one scale step onto a chord tone, toward the note before it.
+ * is long, or ends the phrase moves to the nearest chord tone (one scale step, with all seven
+ * degrees in use), toward the note before it.
+ * On a pentatonic lane every note is also brought onto the lane's five degrees.
  */
 function fit(ctx, notes, at, rand) {
   let prev = null;
@@ -164,8 +175,10 @@ function fit(ctx, notes, at, rand) {
     const tick = at + n.t, set = ctx.degreesAt(tick);
     let k = n.k;
     const anchored = i === notes.length - 1 || ctx.strong(tick) || n.len >= 3 * EIGHTH;
-    if (anchored && !n.acc && !inChord(set, k)) {
-      const options = [k - 1, k + 1].filter((c) => inChord(set, c) && c >= ctx.kLo && c <= ctx.kHi);
+    const fits = (c) => (anchored ? inChord(set, c) : inScale(ctx, c));
+    if (!n.acc && !fits(k)) {
+      const within = (by) => [k - by, k + by].filter((c) => fits(c) && c >= ctx.kLo && c <= ctx.kHi);
+      const options = [1, 2, 3, 4, 5, 6].map(within).find((list) => list.length) ?? [];
       if (options.length === 2 && prev !== null && Math.abs(options[0] - prev) !== Math.abs(options[1] - prev)) k = Math.abs(options[0] - prev) < Math.abs(options[1] - prev) ? options[0] : options[1];
       else if (options.length) k = options[Math.floor(rand() * options.length)];
     }

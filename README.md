@@ -197,6 +197,28 @@ How feel works:
 - **On top of swing.** A swung lane is swung first.
 - **Rails version 2.** Choosing a feel stamps the song with `rails_version` 2. Builds from before this change refuse such a file as using options from a newer version.
 
+## Song forms and pentatonic leads
+
+| Part | Where | Notes |
+| --- | --- | --- |
+| Song form | `SONG_FORMS` and `applySongForm` in `src/editor/libraryOps.js`, the "Song form" menu in the arrangement tools | Lays the whole song out in one step: verse and chorus with a bridge (8 sections), a short verse and chorus (4), or AABA (4) |
+| Pentatonic leads | `leadDegrees` in `src/core/theory.js`, `setLeadScale` in `src/editor/laneOps.js`, the "Keys" switch on the lead roll | A lead lane setting, `lead_scale` |
+
+Song form, as built:
+
+- **Sections are matched by name.** A section the song already has is used as it is. Its instances keep their order and their leads, and a linked instance is added wherever the form repeats it.
+- **Missing sections are made** in the key and tempo of the selected section: from the library section of that name (one you saved is preferred over the factory one), otherwise as a copy of the selected section's lanes. The bridge is made that way, with the vi IV I V progression.
+- **Empty sections get chords**; a section that has chords keeps them.
+- **Nothing is deleted.** Instances the form has no place for stay after it. One undo step.
+
+Pentatonic, as built:
+
+- **Five degrees.** 1 2 3 5 6 in the modes with a major third (Lydian, Ionian, Mixolydian), 1 3 4 5 7 in the others.
+- **Lead keys.** The six keys step through those five, so the sixth key is the first an octave up, and the arrows slide along them.
+- **Written melodies.** "Suggest melody" and "Develop selection" stay on the five degrees. Strong notes are still chord tones wherever the chord has one of the five.
+- **Not limited:** drawing in the roll, a MIDI keyboard, and notes already stored.
+- **Rails version 2**, stamped like a feel.
+
 Limits so far: recording only over "Loop section", meter fixed at 4/4 (every factory pattern is 4/4), one pattern per lane per section (plus the kit fill), and pass mute lasts for the session.
 
 ## Deploy

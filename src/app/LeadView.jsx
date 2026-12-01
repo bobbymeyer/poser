@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { MODES, METERS, TONICS, scaleNames, leadPitch } from "../core/index.js";
+import { MODES, METERS, TONICS, scaleNames, leadPitch, leadDegrees } from "../core/index.js";
+import { setLeadScale } from "../editor/laneOps.js";
 import {
   deleteLeadPass, editLead, pitchToLead, snapToScale, leadSpan,
   moveOp, stretchOp, reverseOp, quantizeOp, velocityOp, shapeOp, deleteOp, copyLead, pasteOp, invertOp, scaleTimeOp,
@@ -47,6 +48,8 @@ export default function LeadView({ song, inst, lane, section, sounding, liveNote
   const tint = (pass) => TINTS[Math.max(0, TINTS.length - (passes.length - passes.indexOf(pass)))] ?? TINTS[0];
   const pitchOf = (n) => leadPitch(n, section, lane.register);
   const mine = liveNotes.filter((n) => n.laneId === lane.id);
+  const degrees = leadDegrees(section.mode, "pentatonic");
+  const keyDegrees = leadDegrees(section.mode, lane.lead_scale);
 
   // Rows cover the lane's register, stretched to take in any note outside it.
   const all = [...view, ...mine].map(pitchOf);
@@ -249,6 +252,11 @@ export default function LeadView({ song, inst, lane, section, sounding, liveNote
           <button className={tool === "draw" ? "on" : ""} onClick={() => setTool("draw")}>Draw</button>
           <button className={tool === "select" ? "on" : ""} onClick={() => setTool("select")}>Select</button>
         </div>
+        <span className="hint">Keys</span>
+        <div className="seg small" role="group" aria-label="Scale for the lead keys and suggested melodies">
+          {[["full", "All 7", "The lead keys and suggested melodies use every degree of the scale"], ["pentatonic", "Pentatonic", `Five degrees (${degrees.join(" ")}): very hard to play a wrong note. Applies to the lead keys and to suggested and developed melodies; drawing and a MIDI keyboard are not limited`]].map(([v, text, tip]) =>
+            <button key={v} title={tip} className={(lane.lead_scale ?? "full") === v ? "on" : ""} onClick={() => onSong(setLeadScale(song, lane.id, v))}>{text}</button>)}
+        </div>
         <span className="hint">Snap</span>
         <div className="seg small" role="group" aria-label="Quantize">
           {[[0, "Off"], [240, "1/8"], [120, "1/16"]].map(([v, t]) => <button key={v} className={quant === v ? "on" : ""} onClick={() => setQuant(v)}>{t}</button>)}
@@ -354,7 +362,7 @@ export default function LeadView({ song, inst, lane, section, sounding, liveNote
           <div className="card-title"><b>{one ? "Selected note" : "Lane"}</b>{one ? ` degree ${one.deg}${one.acc ? "♯" : ""}, pass ${one.pass}, velocity ${one.vel}${isSounding(one) ? "" : " · silent (mono, or pass muted)"}` : ""}</div>
           <p className="hint">
             {lane.mono?.on ? `Mono, ${lane.mono.priority} note wins. Mono is a playback filter: a note that loses shows as a dashed outline and is still stored.` : "Poly: every note sounds."}
-            {" "}Keys start on degree {((lead.window % 7) + 7) % 7 + 1}, octave {lead.octave >= 0 ? `+${lead.octave}` : lead.octave}. Leads follow the key, not the chord, and stay with this instance.
+            {" "}Keys start on degree {keyDegrees[((lead.window % keyDegrees.length) + keyDegrees.length) % keyDegrees.length]}{lane.lead_scale === "pentatonic" ? " of the pentatonic" : ""}, octave {lead.octave >= 0 ? `+${lead.octave}` : lead.octave}. Leads follow the key, not the chord, and stay with this instance.
           </p>
         </div>
       </div>

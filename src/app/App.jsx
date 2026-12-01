@@ -4,7 +4,7 @@ import { enter, remove, split, moveBoundary, climb, invert, setOptions, defaultL
 import { newProject, starterProject } from "../editor/template.js";
 import { FACTORY_SECTIONS, FACTORY_PROGRESSIONS } from "../factory/patterns.js";
 import { chordSequence, chordTable, nextChords } from "../editor/suggestOps.js";
-import { progressionFrom, patternEntry, sectionEntry, addLibrarySection } from "../editor/libraryOps.js";
+import { progressionFrom, patternEntry, sectionEntry, addLibrarySection, applySongForm } from "../editor/libraryOps.js";
 import { loadUserLibrary, saveLibraryEntry, deleteLibraryEntry } from "../storage/library.js";
 import { Progressions, LibraryDialog } from "./Library.jsx";
 import { setBars, setLane, applyEntry } from "../editor/patternOps.js";
@@ -243,6 +243,7 @@ export default function App() {
     duplicate: () => { const { song, inst } = api.cur(); api.replace(copyLinked(song, inst), inst + 1); },
     add: (template) => { const { song, inst } = api.cur(); api.replace(addSection(song, inst, template), inst + 1); },
     addEntry: (entry) => { const { song, inst } = api.cur(); api.replace(addLibrarySection(song, inst, entry), inst + 1); },
+    form: (form, library) => { const { song, inst } = api.cur(); const r = applySongForm(song, inst, form, library); api.replace(r.song, r.index); },
     bake: () => { const { song, inst } = api.cur(); api.replace(bake(song, inst), inst); },
     remove: () => { const { song, inst } = api.cur(); api.replace(removeInstance(song, inst), Math.min(inst, song.arrangement.length - 2)); },
   }), [api]);
@@ -478,6 +479,7 @@ export default function App() {
   // ---- derived view
   const infos = describeArrangement(song);
   const sectionLib = [...FACTORY_SECTIONS, ...userLib.sections];
+  const formLib = [...userLib.sections, ...FACTORY_SECTIONS]; // a song form prefers a section the user saved under that name
   const backup = backupStatus(song.id);
   const touched = edited || song.updated_at !== song.created_at;
   const info = infos[inst];
@@ -584,10 +586,10 @@ export default function App() {
       )}
 
       {view === "overview" ? (
-        <Overview song={song} resolved={full ?? resolveSong(song)} infos={infos} active={inst} playing={playing} ops={ops} library={sectionLib}
+        <Overview song={song} resolved={full ?? resolveSong(song)} infos={infos} active={inst} playing={playing} ops={ops} library={sectionLib} formLibrary={formLib}
           onOpen={(i) => { ops.select(i); setView("section"); }} />
       ) : <>
-      <ArrangementStrip infos={infos} active={inst} playing={playing} ops={ops} library={sectionLib} />
+      <ArrangementStrip infos={infos} active={inst} playing={playing} ops={ops} library={sectionLib} formLibrary={formLib} />
 
       <div className="section-head">
         <input className="name" aria-label="Section name" value={stored.name} onChange={(e) => api.section({ name: e.target.value })} />
