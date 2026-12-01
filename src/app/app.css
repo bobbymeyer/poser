@@ -317,7 +317,10 @@ button.chip { font-weight: 400; cursor: pointer; text-align: left; }
 .lead-tools label.off { opacity: .45; }
 .lead-tools input[type=range] { width: 110px; }
 .lead-tools .mono { color: var(--ink); min-width: 26px; }
-.lead-tools.write { margin-top: 6px; }
+.lead-tools.write, .lead-tools.shape { margin-top: 6px; }
+.lead-tools.shape label { margin-left: 0; }
+.lead-tools.shape.off label, .lead-tools.shape.off .seg { opacity: .45; }
+.lead-tools.shape input[type=number] { width: 56px; padding: 2px 6px; font: 12px var(--mono); }
 .pat-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 10px; font-size: 13px; }
 .pat-tools .count { font: 12px var(--mono); color: var(--muted); min-width: 84px; }
 .pat-tools button { padding: 3px 10px; font-size: 13px; }

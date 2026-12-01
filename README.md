@@ -182,6 +182,21 @@ They edit the pattern like any other edit, so linked clips follow; "Make unique"
 
 Next chords: up to three chips under "Next" in the chord lane header. Clicking one types it at the cursor; Enter types the first. The table counts what follows what in the factory progressions and sections, the progressions saved to the library, and this song's other sections, each read as a loop. What followed the last two chords counts three times as much as what followed the last one, and the chord just entered is never suggested. Rests are skipped. Chord IDs are degrees, so the suggestions do not depend on the key, and they are not adjusted for the mode.
 
+## Velocity shape and lane feel
+
+| Part | Where | Notes |
+| --- | --- | --- |
+| Shape velocity | `shapeOp` in `src/editor/liveOps.js`, a row under the lead roll | Sets the selected notes' velocities along a ramp from the first note to the last: a from value, a to value, and a curve (Even, Late, Early). Notes that start together get one velocity. One undo step |
+| Feel | `FEELS` in `src/core/rails.js`, `applyFeel` in `src/core/resolve.js`, `setFeel` in `src/editor/laneOps.js`, a select in the sound panel | A lane preset: Exact, Light (up to 8 ticks and 8 velocity either way) or Loose (16 and 14) |
+
+How feel works:
+
+- **Derived, like swing.** The stored notes do not change. The offsets are worked out in the resolver, so playback, the bounce and the `.mid` export all get them.
+- **Repeatable.** An offset is fixed by the lane and the note's place in the section, with small offsets likelier than large ones. A song plays the same way every time, a note keeps its offset while others are edited, and linked instances sound identical.
+- **Notes stay in step with each other.** Notes that start together move together, and a note's end moves with whatever starts there, so chords stay chords and a mono line keeps handing over cleanly.
+- **On top of swing.** A swung lane is swung first.
+- **Rails version 2.** Choosing a feel stamps the song with `rails_version` 2. Builds from before this change refuse such a file as using options from a newer version.
+
 Limits so far: recording only over "Loop section", meter fixed at 4/4 (every factory pattern is 4/4), one pattern per lane per section (plus the kit fill), and pass mute lasts for the session.
 
 ## Deploy

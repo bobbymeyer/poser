@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { MODES, METERS, TONICS, scaleNames, leadPitch } from "../core/index.js";
 import {
   deleteLeadPass, editLead, pitchToLead, snapToScale, leadSpan,
-  moveOp, stretchOp, reverseOp, quantizeOp, velocityOp, deleteOp, copyLead, pasteOp, invertOp, scaleTimeOp,
+  moveOp, stretchOp, reverseOp, quantizeOp, velocityOp, shapeOp, deleteOp, copyLead, pasteOp, invertOp, scaleTimeOp,
 } from "../editor/liveOps.js";
 import { DENSITIES, suggestMelody, developMotif, motifSpan, addPassOp, fillFromOp } from "../editor/composeOps.js";
 import { engine } from "../audio/engine.js";
@@ -31,6 +31,7 @@ export default function LeadView({ song, inst, lane, section, sounding, liveNote
   const [tool, setTool] = useState("draw");      // what a drag on empty grid does: "draw" or "select"
   const [active, setActive] = useState(false);   // the roll has the keyboard
   const [, setClipCount] = useState(0);          // re-render when the clipboard changes
+  const [shape, setShape] = useState({ from: 60, to: 112, curve: "even" }); // a velocity ramp for the selection
   const [density, setDensity] = useState("medium"); // how busy a suggested melody is
   const [written, setWritten] = useState(null);  // the last thing written for the user: { pass } a melody, or { motif } a development
   const head = useRef(null), grid = useRef(null), card = useRef(null), hover = useRef(null);
@@ -74,7 +75,7 @@ export default function LeadView({ song, inst, lane, section, sounding, liveNote
     return () => removeEventListener("pointerdown", onDown, true);
   }, []);
 
-  const isSounding = (n) => (muted.has(n.pass) ? false : sounding.some((s) => s.tick === n.start && s.pass === n.pass));
+  const isSounding = (n) => (muted.has(n.pass) ? false : sounding.some((s) => (s.from ?? s.tick) === n.start && s.pass === n.pass));
   const livePass = passes.length ? passes.at(-1) + 1 : 1;
   const unit = quant || 120; // a drawn note starts this long, and arrow keys nudge by it
   const snap = (t) => (quant ? Math.round(t / quant) * quant : Math.round(t / 10) * 10);
@@ -110,6 +111,7 @@ export default function LeadView({ song, inst, lane, section, sounding, liveNote
     quantize: () => commit(quantizeOp(sel, unit, len)),
     move: (delta) => commit(moveOp(sel, delta, section, lane.register, len), "lead-nudge"),
     velocity: (v) => commit(velocityOp(sel, v), "lead-velocity"),
+    shape: () => commit(shapeOp(sel, shape.from, shape.to, shape.curve)),
     /** Write a melody over the section's chords as a new pass. `replace` drops an earlier suggestion first. */
     suggest(replace = null) {
       const op = addPassOp(suggestMelody(song, section, lane, newSeed(), { density }), replace);
@@ -299,6 +301,22 @@ export default function LeadView({ song, inst, lane, section, sounding, liveNote
           <input type="range" aria-label="Velocity" min="1" max="127" value={avgVel} disabled={!sel.length} onChange={(e) => cmd.velocity(+e.target.value)} />
           <span className="mono">{sel.length ? avgVel : ""}</span>
         </label>
+      </div>
+      <div className={`lead-tools shape${sel.length < 2 ? " off" : ""}`} data-testid="lead-shape">
+        <span className="count">Shape velocity</span>
+        {[["from", "from"], ["to", "to"]].map(([key, text]) => (
+          <label key={key}>{text}
+            <input type="number" aria-label={`Velocity ${text}`} min="1" max="127" value={shape[key]}
+              onChange={(e) => { const v = e.target.valueAsNumber; if (Number.isFinite(v)) setShape({ ...shape, [key]: clamp(Math.round(v), 1, 127) }); }} />
+          </label>
+        ))}
+        <div className="seg small" role="group" aria-label="Curve">
+          {[["even", "Even", "Changes steadily"], ["late", "Late", "Most of the change comes near the end"], ["early", "Early", "Most of the change comes near the start"]].map(([v, text, tip]) =>
+            <button key={v} title={tip} className={shape.curve === v ? "on" : ""} onClick={() => setShape({ ...shape, curve: v })}>{text}</button>)}
+        </div>
+        <button onClick={cmd.shape} disabled={sel.length < 2} title="Sets the selected notes' velocities along the ramp, from the first note to the last">Apply</button>
+        <button onClick={() => setShape({ ...shape, from: shape.to, to: shape.from })} title="Swap from and to">⇄</button>
+        <span className="hint">{sel.length < 2 ? "Select two or more notes for a crescendo or a fade." : shape.from < shape.to ? "Crescendo across the selection." : shape.from > shape.to ? "Fade across the selection." : "One velocity for the selection."}</span>
       </div>
       <div className="lead-tools write" data-testid="lead-write">
         <span className="count">Write for me</span>

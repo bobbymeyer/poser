@@ -1,14 +1,51 @@
 // Resolver: a song document in, a flat list of timed notes out.
 // Everything derived (pitches, swing, mono suppression, tempo map) is computed here and never stored.
 
-import { PPQ, METERS, GRIDS, SWINGS, DRUM_VELOCITY } from "./rails.js";
+import { PPQ, METERS, GRIDS, SWINGS, FEELS, DRUM_VELOCITY } from "./rails.js";
 import { resolveChord, bassVoicing, nearestVoicing, tonePitch, leadPitch, swingTick } from "./theory.js";
+
+// Repeatable "randomness" for a lane's feel: a number from -1 to 1, likeliest near 0 (the sum of
+// two even draws), fixed by the lane and the note's place. The same song always plays the same way.
+const textHash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
+function unit(a, b) {
+  let t = Math.imul(a ^ Math.imul(b + 0x9e3779b9, 0x85ebca6b), 0xc2b2ae35);
+  t ^= t >>> 15; t = Math.imul(t, 0x2c1b3fc7); t ^= t >>> 13; t = Math.imul(t, 0x165667b1); t ^= t >>> 16;
+  return (t >>> 0) / 4294967296;
+}
+const spread = (a, b) => unit(a, b) + unit(a ^ 0x5bd1e995, b) - 1;
+
+/**
+ * Play a lane's notes a little loosely, by its `feel` preset. Notes that start together move
+ * together, a note's end moves with whatever starts there, and each note gets its own velocity. A note is shortened if it would run into the next one
+ * on the same pitch. Mutates and returns `notes` (one lane's, ticks relative to the section).
+ */
+function applyFeel(notes, lane, sectionLen) {
+  const feel = FEELS[lane.feel];
+  if (!feel || (!feel.time && !feel.vel)) return notes;
+  const seed = textHash(lane.id);
+  // A tick always moves by the same amount, so a note that ends where another starts still does.
+  const moved = (t) => Math.max(0, Math.min(sectionLen, t + Math.round(spread(seed, t) * feel.time)));
+  for (const n of notes) {
+    const at = n.tick, end = moved(at + n.len);
+    n.tick = Math.min(sectionLen - 1, moved(at));
+    n.len = Math.max(1, end - n.tick);
+    n.vel = Math.max(1, Math.min(127, n.vel + Math.round(spread(seed ^ 0x27d4eb2f, at * 128 + n.pitch) * feel.vel)));
+  }
+  const last = new Map();
+  for (const n of [...notes].sort((a, b) => a.tick - b.tick)) {
+    const prev = last.get(n.pitch);
+    if (prev && prev.tick < n.tick && prev.tick + prev.len > n.tick) prev.len = n.tick - prev.tick;
+    last.set(n.pitch, n);
+  }
+  return notes;
+}
 
 const LEGATO_OVERLAP = 10; // ticks a cut note is held past the next note-on, for MIDI-out legato
 
 /**
  * @returns `{ ppq, totalTicks, totalSec, instances, tempo, meters, notes, secAt, tickAt }`.
- * `notes` are `{ lane, tick, len, pitch, vel, instance }` with absolute ticks, sorted by tick.
+ * `notes` are `{ lane, tick, len, pitch, vel, instance }` with absolute ticks, sorted by tick. Lead notes
+ * also carry `pass` and `from`, the section tick they are stored at.
  * `secAt(tick)` and `tickAt(sec)` convert through the stepped tempo map.
  */
 export function resolveSong(song) {
@@ -149,20 +186,23 @@ export function resolveSection(song, section, leads = {}, lanes = new Map(song.l
         });
       }
     }
-    for (const { pad, ...n } of laneNotes) notes.push(n);
+    for (const { pad, ...n } of applyFeel(laneNotes, lane, sectionLen)) notes.push(n);
   }
 
   // Leads live on the instance and follow the key, never the chord.
   for (const [laneId, lead] of Object.entries(leads || {})) {
     const lane = lanes.get(laneId);
     if (!lane) continue;
+    const leadNotes = [];
     for (const n of lead.notes || []) {
       if (n.start >= sectionLen) continue;
-      notes.push({
+      // `from` is where the note is stored, which a feel may move it away from.
+      leadNotes.push({
         lane: laneId, tick: n.start, len: Math.max(1, Math.min(n.len, sectionLen - n.start)),
-        pitch: leadPitch(n, section, lane.register), vel: n.vel, pass: n.pass,
+        pitch: leadPitch(n, section, lane.register), vel: n.vel, pass: n.pass, from: n.start,
       });
     }
+    for (const n of applyFeel(leadNotes, lane, sectionLen)) notes.push(n);
   }
   return notes;
 }

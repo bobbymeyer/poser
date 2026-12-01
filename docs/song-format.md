@@ -36,6 +36,7 @@ One JSON document per project, stored in IndexedDB and exported as `.song.json`.
 | `mono` | `{ on, priority: "last" \| "lowest" \| "highest", legato }`. Applied at playback, so notes are never deleted |
 | `register` | MIDI note range for nearest-voicing |
 | `swing` (kit), `swing_follow` (others) | Preset ID, or a flag to follow the kit |
+| `feel` | Optional preset ID: `exact` (the default when absent), `light` or `loose`. How loosely the lane is played. Rails version 2 |
 | `pads`, `choke` (kit) | Ten MIDI note numbers, and groups of pad slots that cut each other |
 
 MIDI port names are machine-specific. On import, a port that isn't found shows "device not found" on the lane and mutes it.
@@ -73,6 +74,7 @@ Stored on the arrangement instance, never on the section. A note is `{ start, le
 | Pitches | Chord tones in the lane's register, nearest-voiced |
 | Mono suppression | Lane `mono` rule |
 | Swing offsets | Swing preset and grid |
+| Feel offsets | Lane `feel`, the lane ID and each note's tick and pitch. The stored notes are never moved |
 | Linked-instance count | Count of arrangement entries per section |
 
 ## Operations
@@ -92,7 +94,7 @@ Stored on the arrangement instance, never on the section. A note is `{ start, le
 | --- | --- | --- |
 | 1 | First format | |
 | 2 | Degree chord IDs are always upper case (`VI`, not `vi`). Optional `bank` on SoundFont instruments | Lower-case degree IDs are upper-cased. Lower-case `iv`, the borrowed minor iv, is left alone |
-- `rails_version` increments when allowed-ID lists grow. A file with a higher version than the app reports "uses options from a newer version" and opens read-only.
+- `rails_version` increments when allowed-ID lists grow. Version 2 added the lane `feel` presets; a song is stamped 2 when a lane first takes one. A file with a higher version than the app reports "uses options from a newer version" and opens read-only.
 - Validate on import against a JSON Schema ([json-schema.org](https://json-schema.org/)) with a validator such as [Ajv](https://ajv.js.org/). Reject unknown IDs and report which field failed.
 
 ## IndexedDB stores

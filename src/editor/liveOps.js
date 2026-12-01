@@ -280,6 +280,23 @@ export const quantizeOp = (indices, grid, len) =>
 
 export const velocityOp = (indices, vel) => only(indices, (n) => ({ ...n, vel: Math.max(1, Math.min(127, Math.round(vel))) }));
 
+/** How a velocity shape moves from its start to its end: evenly, mostly late, or mostly early. */
+export const CURVES = { even: (p) => p, late: (p) => p * p, early: (p) => 1 - (1 - p) * (1 - p) };
+
+/**
+ * Shape the chosen notes' velocities from `from` at the earliest to `to` at the latest, along a
+ * curve from `CURVES`. Notes that start together get the same velocity.
+ */
+export function shapeOp(indices, from, to, curve = "even") {
+  return (list) => {
+    const chosen = indices.filter((i) => list[i]);
+    if (chosen.length < 2) return list;
+    const a = Math.min(...chosen.map((i) => list[i].start)), b = Math.max(...chosen.map((i) => list[i].start));
+    const f = CURVES[curve] ?? CURVES.even;
+    return only(chosen, (n) => ({ ...n, vel: Math.max(1, Math.min(127, Math.round(from + (to - from) * f(b > a ? (n.start - a) / (b - a) : 0)))) }))(list);
+  };
+}
+
 export const deleteOp = (indices) => (list) => { const set = new Set(indices); return list.filter((_, i) => !set.has(i)); };
 
 /** The chosen notes as a clip: starts measured from the first one, passes left behind. */

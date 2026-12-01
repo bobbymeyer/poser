@@ -189,7 +189,7 @@ describe("validation", () => {
   });
   it("handles newer rails versions", () => {
     const s = current();
-    s.rails_version = 2;
+    s.rails_version = 3;
     expect(validateSong(s)).toMatchObject({ ok: true, readOnly: true });
     s.sections.s_verse.meter = "7/8-2-2-3";
     const res = validateSong(s);
