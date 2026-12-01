@@ -145,6 +145,80 @@ How it works:
 - **Library entries are frozen**, like factory ones: a song holds a copy, and editing that copy moves it to a new ID, so the library always hands out what was saved.
 - **Authoring the factory content:** the Library dialog's "Export library.json" writes the factory library plus everything saved, in the format of `src/factory/library.json`. Replacing that file with the export makes the saved entries factory content. The starter song is an ordinary song file: open it, change it, "Save file", and replace `src/factory/starter.song.json`.
 
+## Writing leads for the user (`src/editor/composeOps.js`)
+
+Two buttons under the lead roll, "Write for me". Both are pure functions of the song and a seed.
+
+| Button | Does |
+| --- | --- |
+| Suggest melody | Writes a melody across the section as a new pass: one phrase of two bars (one in a section shorter than four), then that phrase again with a new ending, a contrasting phrase on the same rhythm, and a return that ends the section |
+| Develop selection | Takes the selected notes as the phrase (rounded out to whole bars) and fills the rest of the section from it the same way. It replaces the notes after the phrase |
+| Sparse / Medium / Busy | How many notes "Suggest melody" writes: mostly quarters and halves, the default mix, or mostly eighths. "Develop selection" keeps the rhythm of the selected notes, so the switch does not change it |
+| Try another | Replaces the last result with a different one, at the current setting |
+
+Rules as built:
+
+- **Chord tones where they are heard.** A note on a strong beat (the bar line and the half bar; the bar line only in 3/4), a note of a dotted quarter or longer, and the last note of each phrase are tones of the chord under them. When a phrase returns over a different chord, such notes move one scale step to fit.
+- **The ending.** The last note is held and goes to the tonic if the last chord has it, otherwise to the nearest chord tone.
+- **Shape.** Steps are likelier than leaps, a leap is followed by a step back, a phrase rises in its first half and falls in its second, and everything stays in the lane's register. A phrase that leaves the register is moved by octaves.
+- **Contrast** keeps the rhythm and mirrors, reverses, rotates or stretches the pitches.
+- **Nothing new in the file.** The result is ordinary lead notes in their own pass, so it is edited, muted and deleted like a recorded pass, and each button press is one undo step.
+
+## Pattern variations and chord suggestions
+
+| Part | Where | Notes |
+| --- | --- | --- |
+| Variations | `src/editor/patternOps.js`, the "Variations" row in `src/app/PatternEditors.jsx` | Pure functions on one pattern; the random ones take a seed |
+| Next chords | `src/editor/suggestOps.js`, chips in the chord lane header (`src/app/App.jsx`) | A table of which chord follows which |
+
+Variations, on the drum grid and the step editor:
+
+- **Shift** slides the pattern one step earlier or later, wrapping at the end.
+- **Thin** takes out about half of the least important notes: ghost hits first, then whatever sits on the weakest steps in use. Anything on the bar line stays.
+- **Vary** changes about a third of the notes that are not on the bar line or the half bar. A drum hit moves one step or swaps between normal and ghost, and one ghost hit is added. A bass or pad note keeps its place and takes a neighbouring chord tone, so the rhythm is unchanged.
+- **Generate fill** (kit only) writes the last-bar fill from the groove: the groove's first half, then snare and tom hits that get likelier step by step, moving from snare to high tom to low tom and ending on two accents. Pressing it again rewrites the same fill rather than adding patterns to the song.
+
+They edit the pattern like any other edit, so linked clips follow; "Make unique" first to change one section only.
+
+Next chords: up to three chips under "Next" in the chord lane header. Clicking one types it at the cursor; Enter types the first. The table counts what follows what in the factory progressions and sections, the progressions saved to the library, and this song's other sections, each read as a loop. What followed the last two chords counts three times as much as what followed the last one, and the chord just entered is never suggested. Rests are skipped. Chord IDs are degrees, so the suggestions do not depend on the key, and they are not adjusted for the mode.
+
+## Velocity shape and lane feel
+
+| Part | Where | Notes |
+| --- | --- | --- |
+| Shape velocity | `shapeOp` in `src/editor/liveOps.js`, a row under the lead roll | Sets the selected notes' velocities along a ramp from the first note to the last: a from value, a to value, and a curve (Even, Late, Early). Notes that start together get one velocity. One undo step |
+| Feel | `FEELS` in `src/core/rails.js`, `applyFeel` in `src/core/resolve.js`, `setFeel` in `src/editor/laneOps.js`, a select in the sound panel | A lane preset: Exact, Light (up to 8 ticks and 8 velocity either way) or Loose (16 and 14) |
+
+How feel works:
+
+- **Derived, like swing.** The stored notes do not change. The offsets are worked out in the resolver, so playback, the bounce and the `.mid` export all get them.
+- **Repeatable.** An offset is fixed by the lane and the note's place in the section, with small offsets likelier than large ones. A song plays the same way every time, a note keeps its offset while others are edited, and linked instances sound identical.
+- **Notes stay in step with each other.** Notes that start together move together, and a note's end moves with whatever starts there, so chords stay chords and a mono line keeps handing over cleanly.
+- **On top of swing.** A swung lane is swung first.
+- **Rails version 2.** Choosing a feel stamps the song with `rails_version` 2. Builds from before this change refuse such a file as using options from a newer version.
+
+## Song forms and pentatonic leads
+
+| Part | Where | Notes |
+| --- | --- | --- |
+| Song form | `SONG_FORMS` and `applySongForm` in `src/editor/libraryOps.js`, the "Song form" menu in the arrangement tools | Lays the whole song out in one step: verse and chorus with a bridge (8 sections), a short verse and chorus (4), or AABA (4) |
+| Pentatonic leads | `leadDegrees` in `src/core/theory.js`, `setLeadScale` in `src/editor/laneOps.js`, the "Keys" switch on the lead roll | A lead lane setting, `lead_scale` |
+
+Song form, as built:
+
+- **Sections are matched by name.** A section the song already has is used as it is. Its instances keep their order and their leads, and a linked instance is added wherever the form repeats it.
+- **Missing sections are made** in the key and tempo of the selected section: from the library section of that name (one you saved is preferred over the factory one), otherwise as a copy of the selected section's lanes. The bridge is made that way, with the vi IV I V progression.
+- **Empty sections get chords**; a section that has chords keeps them.
+- **Nothing is deleted.** Instances the form has no place for stay after it. One undo step.
+
+Pentatonic, as built:
+
+- **Five degrees.** 1 2 3 5 6 in the modes with a major third (Lydian, Ionian, Mixolydian), 1 3 4 5 7 in the others.
+- **Lead keys.** The six keys step through those five, so the sixth key is the first an octave up, and the arrows slide along them.
+- **Written melodies.** "Suggest melody" and "Develop selection" stay on the five degrees. Strong notes are still chord tones wherever the chord has one of the five.
+- **Not limited:** drawing in the roll, a MIDI keyboard, and notes already stored.
+- **Rails version 2**, stamped like a feel.
+
 Limits so far: recording only over "Loop section", meter fixed at 4/4 (every factory pattern is 4/4), one pattern per lane per section (plus the kit fill), and pass mute lasts for the session.
 
 ## Deploy

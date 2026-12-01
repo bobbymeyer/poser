@@ -4,7 +4,7 @@
 
 import { METERS } from "../core/rails.js";
 import { LIBRARY_VERSION, FACTORY, FACTORY_PROGRESSIONS, FACTORY_SECTIONS } from "../factory/patterns.js";
-import { freeName } from "./arrangeOps.js";
+import { freeName, addSection, copyLinked, SECTION_TEMPLATES } from "./arrangeOps.js";
 
 const uid = (prefix) => `${prefix}_${Math.random().toString(36).slice(2, 8)}`;
 const touch = (song) => ({ ...song, updated_at: new Date().toISOString() });
@@ -81,4 +81,71 @@ export function exportLibrary(user) {
     progressions: [...FACTORY_PROGRESSIONS, ...user.progressions.map(strip)],
     sections: [...FACTORY_SECTIONS, ...user.sections.map(strip)],
   };
+}
+
+// ---- song forms: a whole arrangement in one step
+
+/** Arrangements to lay a song out in. `parts` are section names, in playing order. */
+export const SONG_FORMS = [
+  { id: "full", name: "Verse and chorus, with bridge", parts: ["Intro", "Verse", "Chorus", "Verse", "Chorus", "Bridge", "Chorus", "Outro"] },
+  { id: "short", name: "Verse and chorus, short", parts: ["Verse", "Chorus", "Verse", "Chorus"] },
+  { id: "aaba", name: "AABA", parts: ["Verse", "Verse", "Bridge", "Verse"] },
+];
+
+// Chords for a part that no library section covers, as a factory progression ID.
+const PART_PROGRESSION = { Bridge: "pg_sad" };
+
+/** The chords a part starts with: its library section's, or a progression's, tiled across `section`. */
+function partChords(name, section, library) {
+  const entry = library.find((e) => e.name === name);
+  const prog = entry
+    ? { bars: entry.section.bars, chords: entry.section.chords }
+    : FACTORY_PROGRESSIONS.find((p) => p.id === PART_PROGRESSION[name]);
+  return prog ? tileProgression(prog, section) : [];
+}
+
+/**
+ * Lay the song out in a form. Sections the song already has are used by name: their instances
+ * are kept in order, with their leads, and linked instances are added where the form repeats one.
+ * A missing section is made in the key and tempo of the section at `index`, from the library
+ * section of that name if there is one (`library`, the user's entries first), otherwise by
+ * copying the lanes of the section at `index`. A section with no chords is given some.
+ * Instances the form has no place for are kept after it; nothing is deleted.
+ * @returns `{ song, index }` where `index` is where the instance that was at `index` now sits
+ */
+export function applySongForm(song, index, form, library = FACTORY_SECTIONS) {
+  const base = song.sections[song.arrangement[index].section], keep = song.arrangement[index].id;
+  const unused = [...song.arrangement], order = [];
+  let next = song;
+  const sectionNamed = (name) => Object.keys(next.sections).find((id) => next.sections[id].name === name);
+  const lastAdded = (before) => next.arrangement.find((a) => !before.has(a.id));
+
+  for (const name of form.parts) {
+    let sid = sectionNamed(name);
+    const have = unused.findIndex((a) => a.section === sid);
+    if (sid && have >= 0) order.push(unused.splice(have, 1)[0].id);
+    else {
+      const before = new Set(next.arrangement.map((a) => a.id)), end = next.arrangement.length - 1;
+      if (sid) next = copyLinked(next, next.arrangement.findIndex((a) => a.section === sid), end + 1);
+      else {
+        const entry = library.find((e) => e.name === name);
+        const at = next.arrangement.findIndex((a) => a.id === keep);
+        next = entry
+          ? addLibrarySection(next, end, { ...entry, section: { ...entry.section, tonic: base.tonic, mode: base.mode, bpm: base.bpm } })
+          : addSection(next, at, SECTION_TEMPLATES.find((t) => t.name === name) ?? { name, bars: 8 });
+      }
+      const added = lastAdded(before);
+      order.push(added.id);
+      sid = added.section;
+    }
+    const section = next.sections[sid];
+    if (!section.chords.length) {
+      const chords = partChords(name, section, library);
+      if (chords.length) next = { ...next, sections: { ...next.sections, [sid]: { ...section, chords } } };
+    }
+  }
+
+  const byId = new Map(next.arrangement.map((a) => [a.id, a]));
+  const arrangement = [...order, ...unused.map((a) => a.id)].map((id) => byId.get(id));
+  return { song: touch({ ...next, arrangement }), index: arrangement.findIndex((a) => a.id === keep) };
 }

@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { MODES, METERS, TONICS, scaleNames, leadPitch } from "../core/index.js";
+import { MODES, METERS, TONICS, scaleNames, leadPitch, leadDegrees } from "../core/index.js";
+import { setLeadScale } from "../editor/laneOps.js";
 import {
   deleteLeadPass, editLead, pitchToLead, snapToScale, leadSpan,
-  moveOp, stretchOp, reverseOp, quantizeOp, velocityOp, deleteOp, copyLead, pasteOp, invertOp, scaleTimeOp,
+  moveOp, stretchOp, reverseOp, quantizeOp, velocityOp, shapeOp, deleteOp, copyLead, pasteOp, invertOp, scaleTimeOp,
 } from "../editor/liveOps.js";
+import { DENSITIES, suggestMelody, developMotif, motifSpan, addPassOp, fillFromOp } from "../editor/composeOps.js";
 import { engine } from "../audio/engine.js";
 
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
@@ -13,6 +15,7 @@ const ROW = 14; // px per semitone
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const isTyping = (el) => el?.matches?.("input:not([type=range]), select, textarea");
 const scaleIndex = (n) => n.oct * 7 + n.deg - 1;
+const newSeed = () => Math.floor(Math.random() * 2 ** 32);
 
 // Copied notes, kept for the life of the page so they can be pasted into another section or lane.
 let clipboard = [];
@@ -29,6 +32,9 @@ export default function LeadView({ song, inst, lane, section, sounding, liveNote
   const [tool, setTool] = useState("draw");      // what a drag on empty grid does: "draw" or "select"
   const [active, setActive] = useState(false);   // the roll has the keyboard
   const [, setClipCount] = useState(0);          // re-render when the clipboard changes
+  const [shape, setShape] = useState({ from: 60, to: 112, curve: "even" }); // a velocity ramp for the selection
+  const [density, setDensity] = useState("medium"); // how busy a suggested melody is
+  const [written, setWritten] = useState(null);  // the last thing written for the user: { pass } a melody, or { motif } a development
   const head = useRef(null), grid = useRef(null), card = useRef(null), hover = useRef(null);
 
   const len = section.bars * METERS[section.meter].barTicks, bar = METERS[section.meter].barTicks;
@@ -42,6 +48,8 @@ export default function LeadView({ song, inst, lane, section, sounding, liveNote
   const tint = (pass) => TINTS[Math.max(0, TINTS.length - (passes.length - passes.indexOf(pass)))] ?? TINTS[0];
   const pitchOf = (n) => leadPitch(n, section, lane.register);
   const mine = liveNotes.filter((n) => n.laneId === lane.id);
+  const degrees = leadDegrees(section.mode, "pentatonic");
+  const keyDegrees = leadDegrees(section.mode, lane.lead_scale);
 
   // Rows cover the lane's register, stretched to take in any note outside it.
   const all = [...view, ...mine].map(pitchOf);
@@ -50,7 +58,7 @@ export default function LeadView({ song, inst, lane, section, sounding, liveNote
   const degreeOf = (p) => scale.indexOf((((p - TONICS[section.tonic]) % 12) + 12) % 12);
   const top = (p) => (hi - p) * ROW;
   const pct = (t) => `${(t / len) * 100}%`;
-  useEffect(() => { setPicked([]); }, [inst, lane.id]);
+  useEffect(() => { setPicked([]); setWritten(null); }, [inst, lane.id]);
 
   useEffect(() => {
     let raf;
@@ -70,7 +78,7 @@ export default function LeadView({ song, inst, lane, section, sounding, liveNote
     return () => removeEventListener("pointerdown", onDown, true);
   }, []);
 
-  const isSounding = (n) => (muted.has(n.pass) ? false : sounding.some((s) => s.tick === n.start && s.pass === n.pass));
+  const isSounding = (n) => (muted.has(n.pass) ? false : sounding.some((s) => (s.from ?? s.tick) === n.start && s.pass === n.pass));
   const livePass = passes.length ? passes.at(-1) + 1 : 1;
   const unit = quant || 120; // a drawn note starts this long, and arrow keys nudge by it
   const snap = (t) => (quant ? Math.round(t / quant) * quant : Math.round(t / 10) * 10);
@@ -106,7 +114,28 @@ export default function LeadView({ song, inst, lane, section, sounding, liveNote
     quantize: () => commit(quantizeOp(sel, unit, len)),
     move: (delta) => commit(moveOp(sel, delta, section, lane.register, len), "lead-nudge"),
     velocity: (v) => commit(velocityOp(sel, v), "lead-velocity"),
+    shape: () => commit(shapeOp(sel, shape.from, shape.to, shape.curve)),
+    /** Write a melody over the section's chords as a new pass. `replace` drops an earlier suggestion first. */
+    suggest(replace = null) {
+      const op = addPassOp(suggestMelody(song, section, lane, newSeed(), { density }), replace);
+      const pass = op(notes).at(-1)?.pass;
+      commit(op);
+      setPicked([]);
+      setWritten(pass ? { pass } : null);
+    },
+    /** Fill the rest of the section from a motif, replacing what came after it. */
+    develop(motif) {
+      commit(fillFromOp(developMotif(song, section, lane, motif, newSeed()), motifSpan(section, motif).fillFrom));
+      setPicked([]);
+      setWritten({ motif });
+    },
+    again() {
+      if (written?.motif) cmd.develop(written.motif);
+      else cmd.suggest(passes.includes(written?.pass) ? written.pass : null);
+    },
   };
+  const motif = sel.map((i) => notes[i]);
+  const canDevelop = motif.length > 0 && motifSpan(section, motif).fillFrom < len;
   const keys = useRef(null);
   keys.current = { cmd, sel, unit, active };
 
@@ -223,6 +252,11 @@ export default function LeadView({ song, inst, lane, section, sounding, liveNote
           <button className={tool === "draw" ? "on" : ""} onClick={() => setTool("draw")}>Draw</button>
           <button className={tool === "select" ? "on" : ""} onClick={() => setTool("select")}>Select</button>
         </div>
+        <span className="hint">Keys</span>
+        <div className="seg small" role="group" aria-label="Scale for the lead keys and suggested melodies">
+          {[["full", "All 7", "The lead keys and suggested melodies use every degree of the scale"], ["pentatonic", "Pentatonic", `Five degrees (${degrees.join(" ")}): very hard to play a wrong note. Applies to the lead keys and to suggested and developed melodies; drawing and a MIDI keyboard are not limited`]].map(([v, text, tip]) =>
+            <button key={v} title={tip} className={(lane.lead_scale ?? "full") === v ? "on" : ""} onClick={() => onSong(setLeadScale(song, lane.id, v))}>{text}</button>)}
+        </div>
         <span className="hint">Snap</span>
         <div className="seg small" role="group" aria-label="Quantize">
           {[[0, "Off"], [240, "1/8"], [120, "1/16"]].map(([v, t]) => <button key={v} className={quant === v ? "on" : ""} onClick={() => setQuant(v)}>{t}</button>)}
@@ -276,6 +310,33 @@ export default function LeadView({ song, inst, lane, section, sounding, liveNote
           <span className="mono">{sel.length ? avgVel : ""}</span>
         </label>
       </div>
+      <div className={`lead-tools shape${sel.length < 2 ? " off" : ""}`} data-testid="lead-shape">
+        <span className="count">Shape velocity</span>
+        {[["from", "from"], ["to", "to"]].map(([key, text]) => (
+          <label key={key}>{text}
+            <input type="number" aria-label={`Velocity ${text}`} min="1" max="127" value={shape[key]}
+              onChange={(e) => { const v = e.target.valueAsNumber; if (Number.isFinite(v)) setShape({ ...shape, [key]: clamp(Math.round(v), 1, 127) }); }} />
+          </label>
+        ))}
+        <div className="seg small" role="group" aria-label="Curve">
+          {[["even", "Even", "Changes steadily"], ["late", "Late", "Most of the change comes near the end"], ["early", "Early", "Most of the change comes near the start"]].map(([v, text, tip]) =>
+            <button key={v} title={tip} className={shape.curve === v ? "on" : ""} onClick={() => setShape({ ...shape, curve: v })}>{text}</button>)}
+        </div>
+        <button onClick={cmd.shape} disabled={sel.length < 2} title="Sets the selected notes' velocities along the ramp, from the first note to the last">Apply</button>
+        <button onClick={() => setShape({ ...shape, from: shape.to, to: shape.from })} title="Swap from and to">⇄</button>
+        <span className="hint">{sel.length < 2 ? "Select two or more notes for a crescendo or a fade." : shape.from < shape.to ? "Crescendo across the selection." : shape.from > shape.to ? "Fade across the selection." : "One velocity for the selection."}</span>
+      </div>
+      <div className="lead-tools write" data-testid="lead-write">
+        <span className="count">Write for me</span>
+        <button onClick={() => cmd.suggest()} title="Writes a melody over this section's chords, as a new pass">Suggest melody</button>
+        <div className="seg small" role="group" aria-label="How busy a suggested melody is">
+          {Object.keys(DENSITIES).map((d) => <button key={d} className={density === d ? "on" : ""} onClick={() => setDensity(d)}>{cap(d)}</button>)}
+        </div>
+        <button onClick={() => cmd.develop(motif)} disabled={!canDevelop}
+          title="Fills the rest of the section from the selected notes: they come back varied and fitted to the chords. Replaces the notes after them">Develop selection</button>
+        <button onClick={cmd.again} disabled={!written} title="Replaces the last result with a different one">Try another</button>
+        <span className="hint">{written?.motif ? "Filled the rest of the section from your notes." : written ? `Wrote pass ${written.pass}.` : "A melody that follows the chords, or the rest of the section from a few notes you select."} {written ? "Undo takes it back." : ""}</span>
+      </div>
       <p className="hint legend">
         Drag on the grid to draw a note; with the Select tool, or holding ⌘, drag a box around notes instead. ⇧-click adds a note to the selection.
         Drag a selected note to move them all, or a right edge to stretch them all. Arrow keys nudge and transpose (⇧ by semitone, ⌥ by octave).
@@ -301,7 +362,7 @@ export default function LeadView({ song, inst, lane, section, sounding, liveNote
           <div className="card-title"><b>{one ? "Selected note" : "Lane"}</b>{one ? ` degree ${one.deg}${one.acc ? "♯" : ""}, pass ${one.pass}, velocity ${one.vel}${isSounding(one) ? "" : " · silent (mono, or pass muted)"}` : ""}</div>
           <p className="hint">
             {lane.mono?.on ? `Mono, ${lane.mono.priority} note wins. Mono is a playback filter: a note that loses shows as a dashed outline and is still stored.` : "Poly: every note sounds."}
-            {" "}Keys start on degree {((lead.window % 7) + 7) % 7 + 1}, octave {lead.octave >= 0 ? `+${lead.octave}` : lead.octave}. Leads follow the key, not the chord, and stay with this instance.
+            {" "}Keys start on degree {keyDegrees[((lead.window % keyDegrees.length) + keyDegrees.length) % keyDegrees.length]}{lane.lead_scale === "pentatonic" ? " of the pentatonic" : ""}, octave {lead.octave >= 0 ? `+${lead.octave}` : lead.octave}. Leads follow the key, not the chord, and stay with this instance.
           </p>
         </div>
       </div>

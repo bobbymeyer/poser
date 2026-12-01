@@ -317,6 +317,18 @@ button.chip { font-weight: 400; cursor: pointer; text-align: left; }
 .lead-tools label.off { opacity: .45; }
 .lead-tools input[type=range] { width: 110px; }
 .lead-tools .mono { color: var(--ink); min-width: 26px; }
+.lead-tools.write, .lead-tools.shape { margin-top: 6px; }
+.lead-tools.shape label { margin-left: 0; }
+.lead-tools.shape.off label, .lead-tools.shape.off .seg { opacity: .45; }
+.lead-tools.shape input[type=number] { width: 56px; padding: 2px 6px; font: 12px var(--mono); }
+.pat-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 10px; font-size: 13px; }
+.pat-tools .count { font: 12px var(--mono); color: var(--muted); min-width: 84px; }
+.pat-tools button { padding: 3px 10px; font-size: 13px; }
+.pat-tools .hint { margin-left: 4px; }
+.next-chords { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin-top: 2px; }
+.next-chords button { padding: 2px 7px; font-size: 12px; border-color: var(--chords-line); background: var(--chords-bg); white-space: nowrap; }
+.next-chords button b { font-family: var(--mono); }
+.lead-tools.write .hint { margin-left: 4px; }
 
 /* ---- first run and library */
 .welcome { margin: 14px 24px 0; padding: 12px 16px; background: var(--chords-bg); border: 1px solid var(--chords-line); border-radius: 8px;

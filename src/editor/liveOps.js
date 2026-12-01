@@ -63,13 +63,16 @@ export function ensureLead(song) {
   }] };
 }
 
+const ALL_DEGREES = [1, 2, 3, 4, 5, 6, 7];
+
 /**
  * The lead note under key `index` of a lead lane. `window` slides the keys along the scale
  * (0 puts degree 1 on the first key), `octave` shifts everything, `sharp` raises by a semitone.
+ * `degrees` are the scale degrees the keys step through (see `leadDegrees`); all seven by default.
  */
-export function leadKey(index, { window = 0, octave = 0, sharp = false } = {}) {
-  const step = window + index;
-  return { deg: mod(step, 7) + 1, acc: sharp ? 1 : 0, oct: Math.floor(step / 7) + octave };
+export function leadKey(index, { window = 0, octave = 0, sharp = false, degrees = ALL_DEGREES } = {}) {
+  const step = window + index, n = degrees.length;
+  return { deg: degrees[mod(step, n)], acc: sharp ? 1 : 0, oct: Math.floor(step / n) + octave };
 }
 
 /** A MIDI pitch as a lead note: the inverse of `leadPitch`. Out-of-scale pitches become a degree raised a semitone. */
@@ -279,6 +282,23 @@ export const quantizeOp = (indices, grid, len) =>
   only(indices, (n) => { const start = Math.min(Math.round(n.start / grid) * grid, len - 1); return { ...n, start, len: Math.min(n.len, len - start) }; });
 
 export const velocityOp = (indices, vel) => only(indices, (n) => ({ ...n, vel: Math.max(1, Math.min(127, Math.round(vel))) }));
+
+/** How a velocity shape moves from its start to its end: evenly, mostly late, or mostly early. */
+export const CURVES = { even: (p) => p, late: (p) => p * p, early: (p) => 1 - (1 - p) * (1 - p) };
+
+/**
+ * Shape the chosen notes' velocities from `from` at the earliest to `to` at the latest, along a
+ * curve from `CURVES`. Notes that start together get the same velocity.
+ */
+export function shapeOp(indices, from, to, curve = "even") {
+  return (list) => {
+    const chosen = indices.filter((i) => list[i]);
+    if (chosen.length < 2) return list;
+    const a = Math.min(...chosen.map((i) => list[i].start)), b = Math.max(...chosen.map((i) => list[i].start));
+    const f = CURVES[curve] ?? CURVES.even;
+    return only(chosen, (n) => ({ ...n, vel: Math.max(1, Math.min(127, Math.round(from + (to - from) * f(b > a ? (n.start - a) / (b - a) : 0)))) }))(list);
+  };
+}
 
 export const deleteOp = (indices) => (list) => { const set = new Set(indices); return list.filter((_, i) => !set.has(i)); };
 

@@ -2,8 +2,9 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncE
 import { TONICS, METERS, BORROWED, DEGREES, resolveChord, resolveSong, loadSong, exportMidi } from "../core/index.js";
 import { enter, remove, split, moveBoundary, climb, invert, setOptions, defaultLength, sectionLength, visibleCount } from "../editor/chordOps.js";
 import { newProject, starterProject } from "../editor/template.js";
-import { FACTORY_SECTIONS } from "../factory/patterns.js";
-import { progressionFrom, patternEntry, sectionEntry, addLibrarySection } from "../editor/libraryOps.js";
+import { FACTORY_SECTIONS, FACTORY_PROGRESSIONS } from "../factory/patterns.js";
+import { chordSequence, chordTable, nextChords } from "../editor/suggestOps.js";
+import { progressionFrom, patternEntry, sectionEntry, addLibrarySection, applySongForm } from "../editor/libraryOps.js";
 import { loadUserLibrary, saveLibraryEntry, deleteLibraryEntry } from "../storage/library.js";
 import { Progressions, LibraryDialog } from "./Library.jsx";
 import { setBars, setLane, applyEntry } from "../editor/patternOps.js";
@@ -178,6 +179,7 @@ export default function App() {
   }, [engineSong]);
 
   const latest = useRef(null);
+  const nextRef = useRef(null); // the top next-chord suggestion, for the Enter key
   latest.current = { state, view, transport, songMode, live, recording, lead, selected };
 
   // In song mode the screen follows the instance that is playing.
@@ -241,6 +243,7 @@ export default function App() {
     duplicate: () => { const { song, inst } = api.cur(); api.replace(copyLinked(song, inst), inst + 1); },
     add: (template) => { const { song, inst } = api.cur(); api.replace(addSection(song, inst, template), inst + 1); },
     addEntry: (entry) => { const { song, inst } = api.cur(); api.replace(addLibrarySection(song, inst, entry), inst + 1); },
+    form: (form, library) => { const { song, inst } = api.cur(); const r = applySongForm(song, inst, form, library); api.replace(r.song, r.index); },
     bake: () => { const { song, inst } = api.cur(); api.replace(bake(song, inst), inst); },
     remove: () => { const { song, inst } = api.cur(); api.replace(removeInstance(song, inst), Math.min(inst, song.arrangement.length - 2)); },
   }), [api]);
@@ -356,6 +359,7 @@ export default function App() {
       else if (e.code === "Home") dispatch({ type: "caret", caret: 0 });
       else if (e.code === "End") dispatch({ type: "caret", caret: Infinity });
       else if (e.code === "Backspace") api.remove();
+      else if (e.code === "Enter" && nextRef.current && !e.target.closest?.("button, a, select, summary, [role=button]")) api.type(nextRef.current);
       else if (e.code === "KeyS") api.split();
       else if (e.shiftKey && e.code === "ArrowUp") api.active((c, i, ctx) => climb(c, i, 1, ctx));
       else if (e.shiftKey && e.code === "ArrowDown") api.active((c, i, ctx) => climb(c, i, -1, ctx));
@@ -475,6 +479,7 @@ export default function App() {
   // ---- derived view
   const infos = describeArrangement(song);
   const sectionLib = [...FACTORY_SECTIONS, ...userLib.sections];
+  const formLib = [...userLib.sections, ...FACTORY_SECTIONS]; // a song form prefers a section the user saved under that name
   const backup = backupStatus(song.id);
   const touched = edited || song.updated_at !== song.created_at;
   const info = infos[inst];
@@ -495,6 +500,14 @@ export default function App() {
   });
   const isFull = chords.length > 0 && chords.at(-1).start + chords.at(-1).len >= len;
   const active = blocks[state.caret - 1];
+  // Likely next chords at the caret, learned from the factory and saved progressions and this song's other sections.
+  const caretAt = Math.min(state.caret, count);
+  const nextIds = isFull && caretAt >= count ? [] : nextChords(chordTable([
+    ...[...FACTORY_PROGRESSIONS, ...userLib.progressions].map((p) => chordSequence(p.chords)),
+    ...FACTORY_SECTIONS.map((s) => chordSequence(s.section.chords)),
+    ...Object.entries(song.sections).filter(([id]) => id !== sid).map(([, s]) => chordSequence(s.chords)),
+  ]), chordSequence(stored.chords.slice(0, caretAt)));
+  nextRef.current = nextIds[0] ?? null;
   const bar = METERS[stored.meter].barTicks;
   const shown = viewSong.sections[sid]; // includes a hovered pattern
   const picked = song.lanes.find((l) => l.id === selected);
@@ -573,10 +586,10 @@ export default function App() {
       )}
 
       {view === "overview" ? (
-        <Overview song={song} resolved={full ?? resolveSong(song)} infos={infos} active={inst} playing={playing} ops={ops} library={sectionLib}
+        <Overview song={song} resolved={full ?? resolveSong(song)} infos={infos} active={inst} playing={playing} ops={ops} library={sectionLib} formLibrary={formLib}
           onOpen={(i) => { ops.select(i); setView("section"); }} />
       ) : <>
-      <ArrangementStrip infos={infos} active={inst} playing={playing} ops={ops} library={sectionLib} />
+      <ArrangementStrip infos={infos} active={inst} playing={playing} ops={ops} library={sectionLib} formLibrary={formLib} />
 
       <div className="section-head">
         <input className="name" aria-label="Section name" value={stored.name} onChange={(e) => api.section({ name: e.target.value })} />
@@ -652,6 +665,21 @@ export default function App() {
             <div className="lane-name"><i />Chords</div>
             <div className="hint">Typing cursor · length {sticky / bar} bar{sticky === bar ? "" : "s"}</div>
             <div className="hint"><kbd>1–7</kbd> enter degree</div>
+            {nextIds.length > 0 && (
+              <div className="next-chords" data-testid="next-chords">
+                <span className="hint" title="What usually follows the chords before the cursor, in the progressions library and this song's other sections">Next</span>
+                {nextIds.map((id, i) => {
+                  const c = resolveChord({ chord: id }, context);
+                  return (
+                    <button key={id} title={`${c.name}${i === 0 ? " · Enter" : ""}`} onMouseDown={(e) => e.preventDefault()}
+                      onClick={(e) => { e.stopPropagation(); engine.start(); api.type(id); }}>
+                      <b>{c.numeral}</b> {c.name}
+                    </button>
+                  );
+                })}
+                <kbd title="Enter takes the first suggestion">↵</kbd>
+              </div>
+            )}
           </div>
           <ChordLane
             section={stored} len={len} blocks={blocks} caret={state.caret} sticky={sticky} full={isFull}

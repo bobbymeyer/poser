@@ -2,7 +2,7 @@
 // Growing a list means bumping RAILS_VERSION; old files stay valid.
 
 export const FORMAT_VERSION = 2;
-export const RAILS_VERSION = 1;
+export const RAILS_VERSION = 2;
 export const PPQ = 480;
 
 export const TONICS = {
@@ -30,6 +30,13 @@ export const GRIDS = { "1/4": 480, "1/8": 240, "1/16": 120, "1/16t": 80, "1/32":
 
 // Fraction of each pair of swing units taken by the first one.
 export const SWINGS = { straight: 0.5, light: 0.54, medium: 0.58, shuffle: 2 / 3 };
+
+// How loosely a lane is played: the most a note may move in time (ticks) and in velocity, either way.
+// Added in rails version 2.
+export const FEELS = { exact: { time: 0, vel: 0 }, light: { time: 8, vel: 8 }, loose: { time: 16, vel: 14 } };
+
+// Which scale degrees a lead lane's keys and suggested melodies use. Added in rails version 2.
+export const LEAD_SCALES = ["full", "pentatonic"];
 
 export const DRUM_VELOCITY = { g: 45, n: 96, a: 120 };
 

@@ -187,6 +187,16 @@ export function tonePitch(voicing, index, oct = 0) {
   return voicing[i % n] + 12 * Math.floor(i / n) + 12 * oct;
 }
 
+/**
+ * The scale degrees (1-7) a lead lane uses. "pentatonic" leaves out the two degrees that make
+ * the mode's half steps awkward: 4 and 7 in the modes with a major third (the major pentatonic),
+ * 2 and 6 in the others (the minor pentatonic). Anything else gives all seven.
+ */
+export function leadDegrees(mode, leadScale) {
+  if (leadScale !== "pentatonic") return [1, 2, 3, 4, 5, 6, 7];
+  return MODES[mode][2] === 4 ? [1, 2, 3, 5, 6] : [1, 3, 4, 5, 7];
+}
+
 /** Pitch of a lead note stored as scale degree, accidental and octave. */
 export function leadPitch({ deg, acc = 0, oct = 0 }, { tonic, mode }, register) {
   const base = pitchAtOrAbove(TONICS[tonic], register[0]);
