@@ -243,6 +243,20 @@ How it works:
 - **Per instance.** The grid is stored on the arrangement instance, so linked instances of one section can differ: the last chorus can be fuller than the first.
 - **Rails version 3.** Setting a density, a cell, a loudness or a register stamps the song with `rails_version` 3. Earlier builds refuse such a file as using options from a newer version.
 
+## Combining rhythms and rhythm by chance
+
+Two more ideas from *Musiques formelles*, in a **Rhythm** row under the Variations row of both pattern editors.
+
+- **Combine.** Pick how, pick another lane's pattern in this section (a kit one pad at a time), press Combine. *Remove where it plays* takes this pattern's notes off the other's notes, for example the bass off the kick. *Keep only where it plays* locks one to the other. *Add where it plays* and *Add in its gaps* put new notes there. In the kit editor you first pick the pad to change, and its own other pads are offered too.
+- **Chance rhythm.** Rewrites where the notes fall. The gap from one note to the next is drawn so that short gaps are common and long ones rare (Xenakis's exponential law), which gives bursts with rests between them, not an even spread. Sparse, medium and busy set the average. In the kit it rewrites the chosen pad only.
+
+How they work:
+
+- **Compared in time.** Patterns on different grids or of different lengths combine: the other pattern loops, and a note anywhere inside one of this pattern's steps counts for that step.
+- **Added notes.** A new drum hit is a normal hit. A new pitched note lasts one step and takes the chord tones the pattern last played before it.
+- **Chance rhythm keeps the material.** A pitched pattern keeps what it plays, in order, and only the places change. Every note becomes one step long, so held chords turn into stabs.
+- **One undo step each,** and like the variations they change the pattern everywhere it is linked.
+
 ## Deploy
 
 `.github/workflows/pages.yml` tests, builds and publishes `dist` to GitHub Pages on every push to `main`, and can be run by hand. bobbymeyer.com proxies `/poser/` to that deploy. Pages has to be switched on once under Settings -> Pages -> Source: GitHub Actions.

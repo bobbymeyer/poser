@@ -334,3 +334,85 @@ export function generateFill(song, sectionId, laneId, seed) {
   if (fill && !frozen(fill) && linkCount(song, fill) === 1) return editPattern(song, fill, () => pattern).song;
   return setFill(song, sectionId, laneId, { id: newId(song), pattern });
 }
+
+// ---- combining two rhythms, and rhythm by chance (after Xenakis's screens and his exponential law)
+
+/**
+ * The steps of `target`, on its own grid and over its own length, at which `source` starts a
+ * note. The source loops if it is shorter. `pad` picks one pad of a drum source; null takes all.
+ */
+export function onsetSteps(target, source, pad = null) {
+  const out = new Set(), unit = GRIDS[target.grid], total = target.bars * barOf(target);
+  const from = GRIDS[source.grid], span = source.bars * barOf(source);
+  const events = source.kind === "drum" ? source.hits.filter((h) => pad === null || h.pad === pad) : source.steps;
+  for (const e of events) for (let t = e.step * from; t < total; t += span) out.add(Math.floor(t / unit));
+  return out;
+}
+
+export const COMBINE_MODES = ["and", "minus", "or", "gaps"];
+
+// What a new note on a pitched pattern plays: whatever the pattern last played before that step.
+function borrow(notes, step) {
+  if (!notes.length) return [{ tone: 1, vel: 88, oct: 0 }];
+  const steps = [...new Set(notes.map((n) => n.step))].sort((a, b) => a - b);
+  const at = [...steps].reverse().find((s) => s <= step) ?? steps.at(-1);
+  return notes.filter((n) => n.step === at);
+}
+
+/**
+ * Combine this pattern's rhythm with a source's. `steps` is the source's onsets (`onsetSteps`).
+ * `and` keeps only what falls where the source plays; `minus` removes what falls there; `or`
+ * adds notes where the source plays; `gaps` adds notes where the source does not. On a drum
+ * pattern only `pad` is touched. Added drum hits are normal; added notes last one step and take
+ * the chord tones the pattern last played.
+ */
+export function combinePattern(pattern, steps, mode, pad = null) {
+  const n = stepCount(pattern), drum = pattern.kind === "drum";
+  const wanted = (s) => (mode === "gaps" ? !steps.has(s) : steps.has(s));
+  if (drum) {
+    const mine = pattern.hits.filter((h) => h.pad === pad), rest = pattern.hits.filter((h) => h.pad !== pad);
+    let next;
+    if (mode === "and") next = mine.filter((h) => steps.has(h.step));
+    else if (mode === "minus") next = mine.filter((h) => !steps.has(h.step));
+    else {
+      const have = new Set(mine.map((h) => h.step));
+      next = [...mine];
+      for (let s = 0; s < n; s++) if (wanted(s) && !have.has(s)) next.push({ step: s, pad, lv: "n" });
+    }
+    return next.length === mine.length ? pattern : { ...pattern, hits: [...rest, ...next].sort((a, b) => a.step - b.step || a.pad - b.pad) };
+  }
+  const notes = notesOf(pattern);
+  let next;
+  if (mode === "and") next = notes.filter((x) => steps.has(x.step));
+  else if (mode === "minus") next = notes.filter((x) => !steps.has(x.step));
+  else {
+    const have = (s) => notes.some((x) => x.step <= s && s < x.step + x.len);
+    next = [...notes];
+    for (let s = 0; s < n; s++) if (wanted(s) && !have(s)) for (const b of borrow(notes, s)) next.push({ step: s, tone: b.tone, len: 1, vel: b.vel, oct: b.oct });
+  }
+  return next.length === notes.length ? pattern : withNotes(pattern, next);
+}
+
+// Mean notes per beat.
+export const CHANCE_RATES = { sparse: 0.6, medium: 1.2, busy: 2.2 };
+
+/**
+ * A rhythm by chance. The gap from each note to the next is drawn from the exponential law
+ * (`-ln(1 - y) / rate`), which gives many short gaps and a few long ones: bursts, then rests.
+ * Gaps are measured in time and snapped to the grid. A drum pattern gets new hits on `pad`
+ * only. A pitched pattern keeps what it plays, in order, and only the places change; each note
+ * lasts one step. There is always at least one note.
+ */
+export function chanceRhythm(pattern, seed, density = "medium", pad = null) {
+  const rand = rng(seed), n = stepCount(pattern), rate = (CHANCE_RATES[density] ?? CHANCE_RATES.medium) * (GRIDS[pattern.grid] / 480);
+  const at = [];
+  for (let t = -Math.log(1 - rand()) / rate; t < n; t += -Math.log(1 - rand()) / rate) if (at.at(-1) !== Math.floor(t)) at.push(Math.floor(t));
+  if (!at.length) at.push(0);
+  if (pattern.kind === "drum") {
+    const hits = [...pattern.hits.filter((h) => h.pad !== pad), ...at.map((step) => ({ step, pad, lv: "n" }))];
+    return { ...pattern, hits: hits.sort((a, b) => a.step - b.step || a.pad - b.pad) };
+  }
+  const notes = notesOf(pattern), order = [...new Set(notes.map((x) => x.step))].sort((a, b) => a - b);
+  const groups = order.length ? order.map((s) => notes.filter((x) => x.step === s)) : [[{ tone: 1, vel: 88, oct: 0 }]];
+  return withNotes(pattern, at.flatMap((step, i) => groups[i % groups.length].map((g) => ({ step, tone: g.tone, len: 1, vel: g.vel, oct: g.oct }))));
+}

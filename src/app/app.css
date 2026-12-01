@@ -356,3 +356,5 @@ button.chip { font-weight: 400; cursor: pointer; text-align: left; }
 .tex-cell.lv-full i { height: 100%; }
 .tex-cell.set { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
 .tag.level { cursor: pointer; border: 1px solid var(--ink); background: none; padding: 1px 6px; font-size: 11px; }
+.pat-tools .sep { width: 1px; height: 18px; background: #CFCBC0; margin: 0 6px; }
+.pat-tools select { padding: 2px 4px; font-size: 13px; }
