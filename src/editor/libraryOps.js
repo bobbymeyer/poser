@@ -63,7 +63,11 @@ export function addLibrarySection(song, index, entry) {
     .map(([lane, list]) => [lane, list.map((c) => ({ ...c, pattern: rename.get(c.pattern) ?? c.pattern }))]));
   let sid;
   do sid = uid("s"); while (song.sections[sid]);
-  const section = { ...structuredClone(entry.section), name: freeName(song, entry.section.name), clips };
+  // The section joins the song's key and tempo. An entry from before key and tempo moved to the
+  // song (or a factory one) carries its own, which are dropped; a newer one keeps its changes.
+  const { tonic, bpm, ...body } = structuredClone(entry.section);
+  if (tonic !== undefined) delete body.mode;
+  const section = { ...body, name: freeName(song, entry.section.name), clips };
   const arrangement = [...song.arrangement];
   arrangement.splice(index + 1, 0, { id: uid("i"), section: sid, leads: {} });
   // Drop any pattern that came along only for a lane this song lacks.
@@ -107,12 +111,15 @@ function partChords(name, section, library) {
 /**
  * Lay the song out in a form. Sections the song already has are used by name: their instances
  * are kept in order, with their leads, and linked instances are added where the form repeats one.
- * A missing section is made in the key and tempo of the section at `index`, from the library
+ * A missing section is made in the song's key and tempo, from the library
  * section of that name if there is one (`library`, the user's entries first), otherwise by
  * copying the lanes of the section at `index`. A section with no chords is given some.
  * Instances the form has no place for are kept after it; nothing is deleted.
  * @returns `{ song, index }` where `index` is where the instance that was at `index` now sits
  */
+// A library section without any key or tempo of its own.
+const plain = ({ tonic, mode, bpm, transpose, tempo, ...section }) => section;
+
 export function applySongForm(song, index, form, library = FACTORY_SECTIONS) {
   const base = song.sections[song.arrangement[index].section], keep = song.arrangement[index].id;
   const unused = [...song.arrangement], order = [];
@@ -131,7 +138,7 @@ export function applySongForm(song, index, form, library = FACTORY_SECTIONS) {
         const entry = library.find((e) => e.name === name);
         const at = next.arrangement.findIndex((a) => a.id === keep);
         next = entry
-          ? addLibrarySection(next, end, { ...entry, section: { ...entry.section, tonic: base.tonic, mode: base.mode, bpm: base.bpm } })
+          ? addLibrarySection(next, end, { ...entry, section: plain(entry.section) })
           : addSection(next, at, SECTION_TEMPLATES.find((t) => t.name === name) ?? { name, bars: 8 });
       }
       const added = lastAdded(before);

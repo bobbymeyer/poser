@@ -6,6 +6,8 @@ import { addSection, copyLinked, moveInstance, bake, removeInstance, describeArr
 import { validateSong } from "../src/core/validate.js";
 import { resolveSong } from "../src/core/resolve.js";
 import { exportMidi } from "../src/core/midi.js";
+import { sectionKey, keyed } from "../src/core/theory.js";
+import { setTranspose, setSectionTempo } from "../src/editor/keyOps.js";
 
 const BAR = 1920;
 const T = Object.fromEntries(SECTION_TEMPLATES.map((t) => [t.name, t]));
@@ -26,7 +28,7 @@ function build() {
   song = copyLinked(song, 1, 3);
   song = bake(song, 3);
   const lifted = sid(song, 3);
-  return { ...song, sections: { ...song.sections, [lifted]: { ...song.sections[lifted], tonic: "D", bpm: 124 } } };
+  return setSectionTempo(setTranspose(song, lifted, 2), lifted, 12);
 }
 
 describe("arrangement", () => {
@@ -48,10 +50,11 @@ describe("arrangement", () => {
   });
   it("a new section takes key, tempo and patterns from its neighbour, with no chords", () => {
     let song = newProject();
-    song.sections.s_1.tonic = "Eb"; song.sections.s_1.bpm = 96;
+    song = setSectionTempo(setTranspose(song, "s_1", 3), "s_1", -16);
     song = addSection(song, 0, T.Intro);
     const intro = song.sections[sid(song, 1)];
-    expect([intro.name, intro.bars, intro.tonic, intro.bpm, intro.chords]).toEqual(["Intro", 4, "Eb", 96, []]);
+    expect([intro.name, intro.bars, intro.chords]).toEqual(["Intro", 4, []]);
+    expect(sectionKey(song, intro)).toEqual({ tonic: "Eb", mode: "ionian", bpm: 96 });
     expect(intro.clips.l_kit).toEqual([{ pattern: "pt_rock16", start: 0, len: 3 * BAR }, { pattern: "pt_fill1", start: 3 * BAR, len: BAR }]);
     expect(intro.clips.l_bass[0].len).toBe(4 * BAR);
     expect(linkCount(song, "pt_bass8")).toBe(2);

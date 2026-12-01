@@ -20,6 +20,8 @@ import LaneRow from "./LaneRow.jsx";
 import { DrumEditor, StepEditor } from "./PatternEditors.jsx";
 import { ArrangementStrip, Overview } from "./Arrangement.jsx";
 import { laneLevel } from "../core/resolve.js";
+import { keyed } from "../core/theory.js";
+import { setSongKey, setTranspose, setSectionMode, setSectionTempo } from "../editor/keyOps.js";
 import { setDynamics, setRegister, chainTexture, arcTexture, contrastTexture, setDensity, cycleActivity, buildDensities, scatterActivity, clearTexture } from "../editor/textureOps.js";
 import { applyTake } from "../editor/liveOps.js";
 import { createLive, chordIndexAt } from "./live.js";
@@ -60,6 +62,9 @@ export default function App() {
   // A read-only song takes no edits. Selection and the caret still move.
   const dispatch = useCallback((a) => { if (lockRef.current && ["edit", "undo", "redo"].includes(a.type)) return; rawDispatch(a); }, []);
   const [view, setView] = useState("section");      // "section" | "overview"
+  const [tempoUnit, setTempoUnit] = useState("bpm"); // unit offered for a section with no tempo change yet
+  const [modeHere, setModeHere] = useState(false), modeHereRef = useRef(false);
+  modeHereRef.current = modeHere;
   const [transport, setTransport] = useState({ mode: "loop", start: 0 }); // what the play buttons last asked for
   const [audition, setAudition] = useState(null);   // mode being auditioned by a drag, not yet committed
   const [preview, setPreview] = useState(null);     // { chords, sticky } while an edge is dragged
@@ -389,6 +394,11 @@ export default function App() {
   }, [api, liveCtl]);
 
   // ---- mode audition: press a mode, drag across the row, release to commit
+  // A mode pressed on the strip is the song's, unless this section already has one of its own.
+  const commitMode = (mode) => {
+    const { song, inst } = api.cur(), id = sectionId(song, inst);
+    api.replace(modeHereRef.current || song.sections[id].mode ? setSectionMode(song, id, mode) : setSongKey(song, { mode }), inst);
+  };
   const startAudition = (e, mode) => {
     e.preventDefault();
     engine.start();
@@ -404,7 +414,7 @@ export default function App() {
       removeEventListener("pointerup", up);
       const mode = auditionRef.current;
       pick(null);
-      if (mode && mode !== api.cur().section.mode) api.section({ mode });
+      if (mode && mode !== api.cur().section.mode) commitMode(mode);
     };
     addEventListener("pointermove", move);
     addEventListener("pointerup", up);
@@ -500,14 +510,15 @@ export default function App() {
   const len = sectionLength(stored);
   const chords = preview ? preview.chords : stored.chords;
   const sticky = preview?.sticky ?? state.sticky ?? defaultLength(stored);
-  const mode = audition ?? stored.mode;
+  const sec = keyed(song, stored); // the section in its key and at its tempo, for reading
+  const mode = audition ?? sec.mode;
   const minorDominant = !!song.settings.minor_dominant;
-  const context = { tonic: stored.tonic, mode, minorDominant };
-  const committed = { ...context, mode: stored.mode };
+  const context = { tonic: sec.tonic, mode, minorDominant };
+  const committed = { ...context, mode: sec.mode };
   const count = visibleCount(chords, len);
   const blocks = chords.slice(0, count).map((c) => {
     const chord = resolveChord(c, context);
-    const before = audition && audition !== stored.mode ? resolveChord(c, committed) : null;
+    const before = audition && audition !== sec.mode ? resolveChord(c, committed) : null;
     return { start: c.start, end: Math.min(c.start + c.len, len), stored: c, chord, was: before && chord && before.numeral !== chord.numeral ? before.numeral : null };
   });
   const isFull = chords.length > 0 && chords.at(-1).start + chords.at(-1).len >= len;
@@ -606,23 +617,41 @@ export default function App() {
       <div className="section-head">
         <input className="name" aria-label="Section name" value={stored.name} onChange={(e) => api.section({ name: e.target.value })} />
         <span className="hint" data-testid="instance">instance {info.ordinal} of {info.count}</span>
-        <label className="field">
-          <small>Rhythm</small>
+        <div className="field" title="The whole song's tempo and key. Every section follows them">
+          <small>Song</small>
           <span>
-            <input type="number" aria-label="BPM" min="40" max="240" value={stored.bpm}
-              onChange={(e) => { const v = e.target.valueAsNumber; if (v >= 40 && v <= 240) api.section({ bpm: v }); }} />
-            <span className="mono"> · {stored.meter}</span>
-          </span>
-        </label>
-        <label className="field">
-          <small>Key</small>
-          <span>
-            <select aria-label="Tonic" value={stored.tonic} onChange={(e) => api.section({ tonic: e.target.value })}>
+            <input type="number" aria-label="Song BPM" min="40" max="240" value={song.bpm}
+              onChange={(e) => { const v = e.target.valueAsNumber; if (v >= 40 && v <= 240) api.replace(setSongKey(song, { bpm: v }), inst, "song-bpm"); }} />
+            <span className="mono"> BPM · </span>
+            <select aria-label="Song tonic" value={song.tonic} onChange={(e) => api.replace(setSongKey(song, { tonic: e.target.value }), inst)}>
               {Object.keys(TONICS).map((t) => <option key={t} value={t}>{pretty(t)}</option>)}
             </select>
-            <span className="mono"> {cap(mode)}</span>
+            <select aria-label="Song mode" value={song.mode} onChange={(e) => api.replace(setSongKey(song, { mode: e.target.value }), inst)}>
+              {ALL_MODES.map((m) => <option key={m} value={m}>{cap(m)}</option>)}
+            </select>
           </span>
-        </label>
+        </div>
+        <div className="field" title="How this section's tempo differs from the song's, in BPM or percent">
+          <small>Section tempo</small>
+          <span>
+            <input type="number" aria-label="Section tempo change" step="1" min="-90" max="300" value={stored.tempo?.by ?? 0}
+              onChange={(e) => { const v = e.target.valueAsNumber; if (Number.isFinite(v)) api.replace(setSectionTempo(song, sid, v, stored.tempo?.unit ?? tempoUnit), inst, `tempo:${sid}`); }} />
+            <select aria-label="Section tempo unit" value={stored.tempo?.unit ?? tempoUnit}
+              onChange={(e) => { setTempoUnit(e.target.value); if (stored.tempo) api.replace(setSectionTempo(song, sid, stored.tempo.by, e.target.value), inst); }}>
+              <option value="bpm">BPM</option><option value="percent">%</option>
+            </select>
+            <span className={`mono${stored.tempo ? " amber" : ""}`} data-testid="section-bpm"> = {sec.bpm} · {stored.meter}</span>
+          </span>
+        </div>
+        <div className="field" title="How many semitones this section sits above or below the song's key">
+          <small>Section key</small>
+          <span className="stepper">
+            <button aria-label="Section down a semitone" disabled={(stored.transpose || 0) <= -11} onClick={() => api.replace(setTranspose(song, sid, (stored.transpose || 0) - 1), inst)}>−</button>
+            <span className="mono" data-testid="transpose">{(stored.transpose || 0) > 0 ? "+" : ""}{stored.transpose || 0}</span>
+            <button aria-label="Section up a semitone" disabled={(stored.transpose || 0) >= 11} onClick={() => api.replace(setTranspose(song, sid, (stored.transpose || 0) + 1), inst)}>+</button>
+            <span className={`mono${stored.transpose || stored.mode ? " amber" : ""}`} data-testid="section-key"> = {pretty(sec.tonic)} {cap(mode)}</span>
+          </span>
+        </div>
         <label className="field">
           <small>Bars</small>
           <span className="stepper">
@@ -647,7 +676,13 @@ export default function App() {
       </div>
 
       <div className="card modes">
-        <div className="card-title"><b>Mode</b> Press a mode and drag along the row to hear the chords re-skin. Release to commit, Esc to cancel.</div>
+        <div className="card-title"><b>Mode</b> Press a mode and drag along the row to hear the chords re-skin. Release to commit, Esc to cancel.
+          <label className="check" title="Off: the mode you pick is the whole song's. On: this section gets a mode of its own and the rest of the song keeps its mode">
+            <input type="checkbox" data-testid="mode-here" checked={modeHere || !!stored.mode}
+              onChange={(e) => { setModeHere(e.target.checked); if (!e.target.checked && stored.mode) api.replace(setSectionMode(song, sid, null), inst); }} />
+            This section only
+          </label>
+        </div>
         <div className="mode-row">
           <div className="seg">
             {MODE_ROW.map((m) => (
@@ -659,7 +694,7 @@ export default function App() {
           </div>
           {moreOpen && (
             <div className="more">
-              <button onClick={() => { setMoreOpen(false); api.section({ mode: "locrian" }); }}>Locrian</button>
+              <button onClick={() => { setMoreOpen(false); commitMode("locrian"); }}>Locrian</button>
               <span>Its tonic chord is diminished, so it never feels settled.</span>
             </div>
           )}
@@ -694,7 +729,7 @@ export default function App() {
             )}
           </div>
           <ChordLane
-            section={stored} len={len} blocks={blocks} caret={state.caret} sticky={sticky} full={isFull}
+            section={sec} len={len} blocks={blocks} caret={state.caret} sticky={sticky} full={isFull}
             onCaret={(caret) => dispatch({ type: "caret", caret })}
             onDrag={(i, tick) => setPreview(moveBoundary(stored.chords, len, i, tick))}
             onDragEnd={() => {
@@ -723,11 +758,11 @@ export default function App() {
       {picked && picked.role === "kit" && <DrumEditor song={song} sectionId={sid} lane={picked} onSong={(s) => api.replace(s)} onPreview={setPatPreview} saved={userLib.patterns} onSave={(id) => saveLib("patterns", patternEntry(song, id))} />}
       {picked && picked.role !== "kit" && picked.role !== "lead" && <StepEditor song={song} sectionId={sid} lane={picked} onSong={(s) => api.replace(s)} onPreview={setPatPreview} saved={userLib.patterns} onSave={(id) => saveLib("patterns", patternEntry(song, id))} />}
       {live.playMode && (
-        <KeyboardOverlay song={song} section={stored} at={{ chordIndex: chordIdx, ...lead }} onSong={(s) => api.replace(s)}
+        <KeyboardOverlay song={song} section={sec} at={{ chordIndex: chordIdx, ...lead }} onSong={(s) => api.replace(s)}
           contextLabel={live.context === "follow" && engine.playing ? "Bass and pad keys follow the chord under the playhead." : `Bass and pad keys are resolved against ${pinned ? `${pinned.numeral} (${pinned.name})` : "the chord before the cursor"}.`} />
       )}
       {picked && picked.role === "lead" && (
-        <LeadView song={song} inst={inst} lane={picked} section={stored} sounding={resolved.notes.filter((n) => n.lane === picked.id)}
+        <LeadView song={song} inst={inst} lane={picked} section={sec} sounding={resolved.notes.filter((n) => n.lane === picked.id)}
           liveNotes={liveNotes} recording={recording} lead={lead} quant={live.quant} setQuant={(q) => setLive({ quant: q })}
           muted={new Set(muted[muteKey] || [])}
           onMute={(p) => setMuted((m) => { const cur = m[muteKey] || []; return { ...m, [muteKey]: cur.includes(p) ? cur.filter((x) => x !== p) : [...cur, p] }; })}

@@ -1,7 +1,7 @@
 // Music theory: chords from degrees, names, the extension ladder, voicing, lead pitches.
 // Pure functions, no state. Pitch classes are 0-11 with C = 0; pitches are MIDI note numbers.
 
-import { TONICS, MODES, DEGREES } from "./rails.js";
+import { TONICS, MODES, DEGREES, BPM_MIN, BPM_MAX } from "./rails.js";
 
 const LETTERS = ["C", "D", "E", "F", "G", "A", "B"];
 const LETTER_PC = [0, 2, 4, 5, 7, 9, 11];
@@ -196,6 +196,26 @@ export function leadDegrees(mode, leadScale) {
   if (leadScale !== "pentatonic") return [1, 2, 3, 4, 5, 6, 7];
   return MODES[mode][2] === 4 ? [1, 2, 3, 5, 6] : [1, 3, 4, 5, 7];
 }
+
+const TONIC_NAMES = Object.keys(TONICS);
+
+/**
+ * The key and tempo a section plays in. The song holds the key and the BPM; a section only
+ * holds its changes to them: `transpose` in semitones, a `mode` of its own, and a `tempo`
+ * change `{ unit: "bpm" | "percent", by }`. A section that already carries a `tonic` (the
+ * result of `keyed`, or a library entry) is taken as it is.
+ * @returns `{ tonic, mode, bpm }`
+ */
+export function sectionKey(song, section) {
+  if (section.tonic !== undefined) return { tonic: section.tonic, mode: section.mode, bpm: section.bpm };
+  const pc = (((TONICS[song.tonic] + (section.transpose || 0)) % 12) + 12) % 12;
+  const t = section.tempo;
+  const bpm = !t ? song.bpm : t.unit === "percent" ? Math.round(song.bpm * (1 + t.by / 100) * 10) / 10 : song.bpm + t.by;
+  return { tonic: TONIC_NAMES.find((n) => TONICS[n] === pc), mode: section.mode ?? song.mode, bpm: Math.max(BPM_MIN, Math.min(BPM_MAX, bpm)) };
+}
+
+/** The section with its key and tempo worked out, for reading. Never store the result. */
+export const keyed = (song, section) => (section.tonic !== undefined ? section : { ...section, ...sectionKey(song, section) });
 
 /** Pitch of a lead note stored as scale degree, accidental and octave. */
 export function leadPitch({ deg, acc = 0, oct = 0 }, { tonic, mode }, register) {

@@ -3,13 +3,14 @@
 import { normalize, visibleCount, sectionLength } from "../editor/chordOps.js";
 import { ensureKit } from "../editor/patternOps.js";
 import { ensureLead } from "../editor/liveOps.js";
+import { keyed } from "../core/theory.js";
 
 const HISTORY = 200;
 const clampInst = (song, inst) => Math.max(0, Math.min(song.arrangement.length - 1, inst));
 
-/** The section definition behind arrangement instance `inst`. */
 export const sectionId = (song, inst = 0) => song.arrangement[clampInst(song, inst)].section;
-export const sectionOf = (song, inst = 0) => song.sections[sectionId(song, inst)];
+/** The section behind arrangement instance `inst`, with its key and tempo worked out. For reading: write with `withSection`. */
+export const sectionOf = (song, inst = 0) => keyed(song, song.sections[sectionId(song, inst)]);
 
 export function withSection(song, inst, patch) {
   const id = sectionId(song, inst);
@@ -18,7 +19,7 @@ export function withSection(song, inst, patch) {
 
 const withMode = (song, inst, mode) => {
   const id = sectionId(song, inst), section = song.sections[id];
-  return mode && mode !== section.mode ? { ...song, sections: { ...song.sections, [id]: { ...section, mode } } } : song;
+  return mode && mode !== (section.mode ?? song.mode) ? { ...song, sections: { ...song.sections, [id]: { ...section, mode } } } : song;
 };
 
 /** One instance on its own, for looping and for drawing; optionally in an auditioned mode. */

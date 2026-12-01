@@ -2,7 +2,7 @@
 // Everything derived (pitches, swing, mono suppression, tempo map) is computed here and never stored.
 
 import { PPQ, METERS, GRIDS, SWINGS, FEELS, DRUM_VELOCITY, DENSITY_TABLE, DYNAMICS, REGISTERS, REGISTER_ROLES } from "./rails.js";
-import { resolveChord, bassVoicing, nearestVoicing, tonePitch, leadPitch, swingTick } from "./theory.js";
+import { keyed, resolveChord, bassVoicing, nearestVoicing, tonePitch, leadPitch, swingTick } from "./theory.js";
 
 // Repeatable "randomness" for a lane's feel: a number from -1 to 1, likeliest near 0 (the sum of
 // two even draws), fixed by the lane and the note's place. The same song always plays the same way.
@@ -82,7 +82,7 @@ export function resolveSong(song) {
   const instances = [], tempo = [], meters = [], notes = [];
   let tick = 0;
   song.arrangement.forEach((inst, index) => {
-    const section = song.sections[inst.section];
+    const section = keyed(song, song.sections[inst.section]);
     const meter = METERS[section.meter];
     const len = section.bars * meter.barTicks;
     instances.push({ id: inst.id, section: inst.section, name: section.name, tick, len, bpm: section.bpm, meter: section.meter });
@@ -120,7 +120,8 @@ export function resolveSong(song) {
 }
 
 /** Chords of a section with names and absolute-in-section spans, dropping inactive ones. */
-export function resolveChords(song, section) {
+export function resolveChords(song, stored) {
+  const section = keyed(song, stored);
   const len = section.bars * METERS[section.meter].barTicks;
   const context = { tonic: section.tonic, mode: section.mode, minorDominant: !!song.settings?.minor_dominant };
   return section.chords
@@ -148,7 +149,8 @@ export function laneVoicings(chords, lane) {
  * Notes of one section instance, with ticks relative to the section start. `inst` is the
  * arrangement instance, whose density and activity cells thin or silence lanes; without it every lane plays in full.
  */
-export function resolveSection(song, section, leads = {}, lanes = new Map(song.lanes.map((l) => [l.id, l])), inst = null) {
+export function resolveSection(song, stored, leads = {}, lanes = new Map(song.lanes.map((l) => [l.id, l])), inst = null) {
+  const section = keyed(song, stored);
   const meter = METERS[section.meter];
   const sectionLen = section.bars * meter.barTicks;
   const chords = resolveChords(song, section);

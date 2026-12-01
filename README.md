@@ -61,7 +61,7 @@ Editing a factory pattern first moves it to a new ID inside the song, so a song 
 Rules as built:
 
 - Instances of one section are linked and share everything except leads. The header shows "Edits affect N instances".
-- **Bake** deep-copies the section for the selected instance only, under the next free name ("Chorus 2", then "Chorus 3"). A key change is a bake followed by a tonic change.
+- **Bake** deep-copies the section for the selected instance only, under the next free name ("Chorus 2", then "Chorus 3"). A key change is a bake followed by moving the section key up or down.
 - A new section takes its key, tempo and lane patterns from the selected one and starts with no chords. Templates: Intro (4 bars), Verse, Chorus, Bridge (8), Outro (4).
 - Patterns stay linked across sections and bakes until edited apart with "Make unique".
 - Deleting the last instance of a section deletes the section. Undo brings it back.
@@ -256,6 +256,19 @@ How they work:
 - **Added notes.** A new drum hit is a normal hit. A new pitched note lasts one step and takes the chord tones the pattern last played before it.
 - **Chance rhythm keeps the material.** A pitched pattern keeps what it plays, in order, and only the places change. Every note becomes one step long, so held chords turn into stabs.
 - **One undo step each,** and like the variations they change the pattern everywhere it is linked.
+
+## Song key and tempo, with changes per section (`src/editor/keyOps.js`)
+
+The key and the tempo belong to the song. A section stores only how it differs.
+
+- **Song.** The section header has the song's BPM, tonic and mode. Changing any of them moves every section.
+- **Section tempo.** A change in BPM or in percent, shown with the tempo it comes to: a song at 110 with a bridge at −10% plays the bridge at 99. A percentage follows the song when its BPM changes; a BPM change keeps its distance.
+- **Section key.** A number of semitones above or below the song's key, shown with the key it comes to: a song in C Aeolian with a section at −2 plays that section in B♭ Aeolian. Change the song to E and the section moves to D.
+- **Mode.** The mode strip sets the song's mode. Tick "This section only" to give the selected section a mode of its own; untick it to put the section back on the song's mode.
+- **Library sections** join the song's key and tempo when added. A section saved from a song keeps its own changes.
+- **Format 3.** Older songs are converted when opened: the song takes the key and tempo of its first section and every other section keeps its difference, so nothing sounds different. Builds from before this change refuse a format 3 file.
+
+How it works: `sectionKey(song, section)` in `src/core/theory.js` works out `{ tonic, mode, bpm }`, and `keyed` returns a section with them filled in for reading. The result is never stored.
 
 ## Deploy
 

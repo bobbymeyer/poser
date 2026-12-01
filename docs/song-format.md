@@ -21,7 +21,8 @@ One JSON document per project, stored in IndexedDB and exported as `.song.json`.
 | `soundfonts` | Manifest of `{ hash, name }`. The files are stored separately by hash |
 | `lanes` | Song-wide lanes: instrument, zones, mixer, mono/poly, register |
 | `patterns` | Pattern library for this project, so the file is self-contained |
-| `sections` | Section definitions: meter, tonic, mode, BPM, chords, clips |
+| `tonic`, `mode`, `bpm` | The song's key and tempo. Every section follows them |
+| `sections` | Section definitions: meter, chords, clips, and the section's changes to the song's key and tempo |
 | `arrangement` | Ordered instances: `{ id, section, leads }`, plus optional `density`, `activity`, `dynamics` and `register` |
 
 ## Lanes
@@ -47,7 +48,10 @@ MIDI port names are machine-specific. On import, a port that isn't found shows "
 | Field | Notes |
 | --- | --- |
 | `name`, `bars` | Any whole number of bars |
-| `meter`, `tonic`, `mode`, `bpm` | Shared by every instance. A key change is a baked section |
+| `meter` | Shared by every instance |
+| `transpose` | Optional. Semitones above or below the song's key, -11 to 11. A key change for one instance is a baked section with a `transpose` |
+| `mode` | Optional. A mode of its own for this section; absent means the song's mode |
+| `tempo` | Optional. `{ unit, by }` with `unit` `bpm` or `percent`: the section plays at the song's BPM plus `by`, or changed by `by` percent. The result is held between 20 and 300 |
 | `ramp_to_next` | Tempo ramp into the next section |
 | `chords` | `{ start, len, chord }`, plus optional `quality` (`maj` or `min`, the `!` override), `ext` (7 or 9), `sus`, `add9`, `inv` (0-2). `chord` is `I`-`VII`, a borrowed ID, or `rest`. Case is derived from the mode and not stored |
 | `clips` | Per lane: `{ pattern, start, len }`. Clips that share a `pattern` ID are linked. Make unique clones the pattern |
@@ -88,7 +92,8 @@ Optional, on the arrangement instance. `density` is an integer 0-6 that gives ea
 | --- | --- |
 | Bake an instance | Deep-copies the section definition with a new ID and name (`Chorus 2`), copies the instance's leads, and repoints that instance. Other instances stay on the original |
 | Make unique (pattern) | Clones the pattern under a new ID and repoints that clip |
-| Mode switch | Changes `mode` only. Nothing else is rewritten |
+| Mode switch | Changes the song's `mode`, or the section's own `mode`. Nothing else is rewritten |
+| Song key or tempo change | Changes the song's `tonic`, `mode` or `bpm`. Sections keep their `transpose`, `mode` and `tempo`, so they keep their distance from the song |
 | Delete a lane | Removes the lane, its clips, and its lead notes |
 
 ## Versioning and validation
@@ -99,6 +104,7 @@ Optional, on the arrangement instance. `density` is an integer 0-6 that gives ea
 | --- | --- | --- |
 | 1 | First format | |
 | 2 | Degree chord IDs are always upper case (`VI`, not `vi`). Optional `bank` on SoundFont instruments | Lower-case degree IDs are upper-cased. Lower-case `iv`, the borrowed minor iv, is left alone |
+| 3 | Key and tempo are the song's (`tonic`, `mode`, `bpm`). A section stores only `transpose`, `mode` and `tempo` | The song takes the key and tempo of its first section. Every section's `tonic`, `mode` and `bpm` become a `transpose` (the nearest way round), a `mode` if it differs, and a `tempo` in BPM if it differs. Nothing sounds different |
 - `rails_version` increments when allowed-ID lists grow. Version 2 added the lane `feel` presets and `lead_scale`; a song is stamped 2 when a lane first takes either. Version 3 added the instance `density`, `activity`, `dynamics` and `register`; a song is stamped 3 when any of them is first set. A file with a higher version than the app reports "uses options from a newer version" and opens read-only.
 - Validate on import against a JSON Schema ([json-schema.org](https://json-schema.org/)) with a validator such as [Ajv](https://ajv.js.org/). Reject unknown IDs and report which field failed.
 

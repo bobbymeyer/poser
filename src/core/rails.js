@@ -1,7 +1,7 @@
 // The closed rails: every ID a song file may use. Files store these IDs, never raw values.
 // Growing a list means bumping RAILS_VERSION; old files stay valid.
 
-export const FORMAT_VERSION = 2;
+export const FORMAT_VERSION = 3;
 export const RAILS_VERSION = 3;
 export const PPQ = 480;
 
@@ -57,6 +57,10 @@ export const DENSITY_TABLE = {
 export const DYNAMICS = { soft: 0.78, loud: 1.14 };
 export const REGISTERS = { high: 12 };
 export const REGISTER_ROLES = ["pad", "comp", "arp"];
+
+// How a section may move the song's tempo: by a number of BPM or by a percentage.
+export const TEMPO_UNITS = ["bpm", "percent"];
+export const BPM_MIN = 20, BPM_MAX = 300;
 
 export const DRUM_VELOCITY = { g: 45, n: 96, a: 120 };
 
