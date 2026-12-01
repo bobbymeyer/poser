@@ -4,6 +4,7 @@ import { PAD_NAMES, FACTORY_BY_ID } from "../factory/patterns.js";
 import {
   lanePatterns, linkCount, editPattern, makeUnique, blankPattern, applyEntry, setFill, setLane, libraryFor, stepCount,
   cycleHit, clearHit, notesOf, toggleNote, setNoteLen, setGrid, setPatternBars,
+  rotatePattern, thinPattern, varyPattern, generateFill,
 } from "../editor/patternOps.js";
 import { engine } from "../audio/engine.js";
 
@@ -69,6 +70,23 @@ function Library({ song, lane, slot, currentId, saved, onPick, onPreview }) {
   );
 }
 
+const newSeed = () => Math.floor(Math.random() * 2 ** 32);
+
+/** One-click variations of the pattern on screen. `children` adds buttons of the editor's own. */
+function Variations({ edit, linked, children }) {
+  return (
+    <div className="pat-tools" data-testid="pat-tools">
+      <span className="count">Variations</span>
+      <button onClick={() => edit((p) => rotatePattern(p, -1))} title="Slide everything one step earlier" aria-label="Shift one step earlier">◀ Shift</button>
+      <button onClick={() => edit((p) => rotatePattern(p, 1))} title="Slide everything one step later" aria-label="Shift one step later">Shift ▶</button>
+      <button onClick={() => edit((p) => thinPattern(p, newSeed()))} title="Take out about half of the least important notes. The bar line stays">Thin</button>
+      <button onClick={() => edit((p) => varyPattern(p, newSeed()))} title="Change about a third of the off-beat notes. The bar line and half bar stay">Vary</button>
+      {children}
+      <span className="hint">Each press is one undo step.{linked ? " This pattern is linked: use Make unique first to change it here only." : ""}</span>
+    </div>
+  );
+}
+
 function Links({ song, id, onUnique }) {
   const n = linkCount(song, id);
   if (n < 2) return null;
@@ -129,6 +147,12 @@ export function DrumEditor({ song, sectionId, lane, onSong, onPreview, saved = [
           </div>
         </div>
       ) : <p className="hint">This lane has no pattern. Pick a groove below.</p>}
+      {pattern && (
+        <Variations edit={edit} linked={linkCount(song, id) > 1}>
+          <button disabled={!ids.main || section.bars < 2} title="Writes a fill for the last bar from this groove: the groove's first half, then snare and toms building to the bar line"
+            onClick={() => { onSong(generateFill(song, sectionId, lane.id, newSeed())); setSlot("fill"); }}>{ids.fill ? "New fill" : "Generate fill"}</button>
+        </Variations>
+      )}
       <p className="hint legend">Click a cell to cycle: off, <i className="sw lv-n" /> normal, <i className="sw lv-a" /> accent, <i className="sw lv-g" /> ghost. Right-click clears. Hats choke each other.</p>
       <Library song={song} lane={lane} slot={active} currentId={id} saved={saved}
         onPick={(e) => onSong(applyEntry(song, sectionId, lane, e, active))}
@@ -207,6 +231,7 @@ export function StepEditor({ song, sectionId, lane, onSong, onPreview, saved = [
           </div>
         </div>
       ) : <p className="hint">This lane has no pattern. Pick one below.</p>}
+      {pattern && <Variations edit={edit} linked={linkCount(song, id) > 1} />}
       <p className="hint legend">Rows are chord tones counted up from the bottom of the voicing; rows past the top of the chord wrap up an octave. Click to add a note and drag right to hold it. Click a note to remove it. ⇧ click is louder, ⌥ click is softer. ↑ marks a note played an octave up.{lane.mono?.on ? ` This lane is mono (${lane.mono.priority} note wins), so notes stacked on the same step are filtered at playback.` : ""}</p>
       <Library song={song} lane={lane} slot="main" currentId={id} saved={saved}
         onPick={(e) => onSong(applyEntry(song, sectionId, lane, e))}

@@ -4,6 +4,7 @@
 
 import { METERS, GRIDS } from "../core/rails.js";
 import { FACTORY_BY_ID, DEFAULT_PADS } from "../factory/patterns.js";
+import { rng } from "./composeOps.js";
 
 const barOf = (x) => METERS[x.meter].barTicks;
 const newId = (song) => {
@@ -221,4 +222,115 @@ export function libraryFor(song, lane, slot = "main", saved = []) {
   const mine = Object.entries(song.patterns).filter(([id, p]) => !frozen(id) && fits(p))
     .map(([id, pattern]) => ({ id, pattern, tag: "in this song" }));
   return { factory, saved: saved.filter((e) => fits(e.pattern) && slot === "main"), mine };
+}
+
+// ---- variations: quick ways to get a second pattern out of a first one
+// Each returns the same pattern object when there is nothing to change. The random ones take a
+// seed, so one seed always gives one result.
+
+/** How strong a step is in the bar: 3 the bar line, 2 the half bar, 1 any other beat, 0 between beats. */
+function strength(pattern, step) {
+  const tick = (step * GRIDS[pattern.grid]) % barOf(pattern);
+  return tick === 0 ? 3 : tick % 960 === 0 ? 2 : tick % 480 === 0 ? 1 : 0;
+}
+
+const pickSome = (rand, list, share) => {
+  const pool = [...list], out = [], want = Math.max(1, Math.round(list.length * share));
+  while (pool.length && out.length < want) out.push(pool.splice(Math.floor(rand() * pool.length), 1)[0]);
+  return out;
+};
+
+/** Slide everything `by` steps later (or earlier, if negative), wrapping round the end. A held note that reaches the end is cut there. */
+export function rotatePattern(pattern, by) {
+  const n = stepCount(pattern), move = (step) => (((step + by) % n) + n) % n;
+  if (!(by % n)) return pattern;
+  if (pattern.kind === "drum") return pattern.hits.length ? { ...pattern, hits: pattern.hits.map((h) => ({ ...h, step: move(h.step) })) } : pattern;
+  if (!pattern.steps.length) return pattern;
+  return withNotes(pattern, notesOf(pattern).map((x) => { const step = move(x.step); return { ...x, step, len: Math.min(x.len, n - step) }; }));
+}
+
+/**
+ * Take notes out, weakest places first: ghost hits and whatever sits on the least important
+ * steps the pattern uses go, about half of them. The bar line always stays.
+ */
+export function thinPattern(pattern, seed) {
+  const rand = rng(seed), drum = pattern.kind === "drum";
+  const items = drum ? pattern.hits : notesOf(pattern);
+  const level = (x) => { const at = strength(pattern, x.step); return drum && x.lv === "g" && at < 3 ? -1 : at; };
+  const loose = items.filter((x) => level(x) < 3);
+  if (!loose.length || items.length < 2) return pattern;
+  const weakest = Math.min(...loose.map(level));
+  const gone = new Set(pickSome(rand, loose.filter((x) => level(x) === weakest), 0.5));
+  if (gone.size === items.length) gone.delete(items[0]);
+  const kept = items.filter((x) => !gone.has(x));
+  return drum ? { ...pattern, hits: kept } : withNotes(pattern, kept);
+}
+
+/**
+ * A close relative of the pattern. Whatever lands on the bar line or the half bar stays. Of the
+ * rest, about a third change: a drum hit moves one step or swaps between normal and ghost, and
+ * one ghost hit is added; a pitched note keeps its place and takes a neighbouring chord tone.
+ */
+export function varyPattern(pattern, seed) {
+  const rand = rng(seed), n = stepCount(pattern);
+  if (pattern.kind === "drum") {
+    let hits = pattern.hits;
+    const taken = (step, pad) => hits.some((h) => h.step === step && h.pad === pad);
+    for (const hit of pickSome(rand, hits.filter((h) => strength(pattern, h.step) < 2), 0.3)) {
+      const to = [hit.step - 1, hit.step + 1].filter((s) => s >= 0 && s < n && strength(pattern, s) < 2 && !taken(s, hit.pad));
+      const next = to.length && rand() < 0.7 ? { ...hit, step: to[Math.floor(rand() * to.length)] } : { ...hit, lv: hit.lv === "g" ? "n" : "g" };
+      hits = hits.map((h) => (h === hit ? next : h));
+    }
+    if (hits.length) {
+      const pad = hits[Math.floor(rand() * hits.length)].pad;
+      const free = Array.from({ length: n }, (_, s) => s).filter((s) => strength(pattern, s) === 0 && !taken(s, pad));
+      if (free.length) hits = [...hits, { step: free[Math.floor(rand() * free.length)], pad, lv: "g" }];
+    }
+    return hits === pattern.hits ? pattern : { ...pattern, hits };
+  }
+  let notes = notesOf(pattern);
+  const top = Math.max(3, ...notes.map((x) => x.tone));
+  const clash = (x, tone) => notes.some((o) => o !== x && o.tone === tone && o.step < x.step + x.len && x.step < o.step + o.len);
+  let changed = false;
+  for (const note of pickSome(rand, notes.filter((x) => strength(pattern, x.step) < 2), 0.3)) {
+    const to = [note.tone - 1, note.tone + 1].filter((t) => t >= 1 && t <= top && !clash(note, t));
+    if (!to.length) continue;
+    const next = { ...note, tone: to[Math.floor(rand() * to.length)] };
+    notes = notes.map((x) => (x === note ? next : x));
+    changed = true;
+  }
+  return changed ? withNotes(pattern, notes) : pattern;
+}
+
+/**
+ * A one-bar drum fill made from a groove. The first half of the bar is the groove, so the fill
+ * arrives in time; through the second half snare and tom hits get likelier step by step, moving
+ * from snare to high tom to low tom, and the bar ends on two accents.
+ */
+export function makeFill(groove, seed) {
+  const rand = rng(seed);
+  const base = { ...groove, bars: 1, loop: "bar", name: `${groove.name || "Groove"} fill` };
+  const n = stepCount(base), half = Math.floor(n / 2);
+  const hits = groove.hits.filter((h) => h.step < half);
+  const kicks = new Set(groove.hits.filter((h) => h.pad === 1 && h.step >= half && h.step < n).map((h) => h.step));
+  for (let s = half; s < n; s++) {
+    const along = (s - half) / Math.max(1, n - half - 1), ending = s >= n - 2;
+    if (kicks.has(s) && !ending) hits.push({ step: s, pad: 1, lv: "n" });
+    if (!ending && rand() >= 0.5 + 0.5 * along) continue;
+    const pad = ending ? 8 : along < 0.4 ? 2 : along < 0.75 ? 9 : 8;
+    hits.push({ step: s, pad, lv: ending || strength(base, s) > 0 ? "a" : rand() < 0.25 ? "g" : "n" });
+  }
+  return { ...base, hits };
+}
+
+/**
+ * Give the kit a generated fill on the last bar of a section. A generated fill that only this
+ * section uses is rewritten in place, so asking again does not pile up patterns in the song.
+ */
+export function generateFill(song, sectionId, laneId, seed) {
+  const { main, fill } = lanePatterns(song.sections[sectionId], laneId);
+  if (!main || song.sections[sectionId].bars < 2) return song;
+  const pattern = makeFill(song.patterns[main], seed);
+  if (fill && !frozen(fill) && linkCount(song, fill) === 1) return editPattern(song, fill, () => pattern).song;
+  return setFill(song, sectionId, laneId, { id: newId(song), pattern });
 }

@@ -164,6 +164,24 @@ Rules as built:
 - **Contrast** keeps the rhythm and mirrors, reverses, rotates or stretches the pitches.
 - **Nothing new in the file.** The result is ordinary lead notes in their own pass, so it is edited, muted and deleted like a recorded pass, and each button press is one undo step.
 
+## Pattern variations and chord suggestions
+
+| Part | Where | Notes |
+| --- | --- | --- |
+| Variations | `src/editor/patternOps.js`, the "Variations" row in `src/app/PatternEditors.jsx` | Pure functions on one pattern; the random ones take a seed |
+| Next chords | `src/editor/suggestOps.js`, chips in the chord lane header (`src/app/App.jsx`) | A table of which chord follows which |
+
+Variations, on the drum grid and the step editor:
+
+- **Shift** slides the pattern one step earlier or later, wrapping at the end.
+- **Thin** takes out about half of the least important notes: ghost hits first, then whatever sits on the weakest steps in use. Anything on the bar line stays.
+- **Vary** changes about a third of the notes that are not on the bar line or the half bar. A drum hit moves one step or swaps between normal and ghost, and one ghost hit is added. A bass or pad note keeps its place and takes a neighbouring chord tone, so the rhythm is unchanged.
+- **Generate fill** (kit only) writes the last-bar fill from the groove: the groove's first half, then snare and tom hits that get likelier step by step, moving from snare to high tom to low tom and ending on two accents. Pressing it again rewrites the same fill rather than adding patterns to the song.
+
+They edit the pattern like any other edit, so linked clips follow; "Make unique" first to change one section only.
+
+Next chords: up to three chips under "Next" in the chord lane header. Clicking one types it at the cursor; Enter types the first. The table counts what follows what in the factory progressions and sections, the progressions saved to the library, and this song's other sections, each read as a loop. What followed the last two chords counts three times as much as what followed the last one, and the chord just entered is never suggested. Rests are skipped. Chord IDs are degrees, so the suggestions do not depend on the key, and they are not adjusted for the mode.
+
 Limits so far: recording only over "Loop section", meter fixed at 4/4 (every factory pattern is 4/4), one pattern per lane per section (plus the kit fill), and pass mute lasts for the session.
 
 ## Deploy

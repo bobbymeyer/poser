@@ -318,6 +318,13 @@ button.chip { font-weight: 400; cursor: pointer; text-align: left; }
 .lead-tools input[type=range] { width: 110px; }
 .lead-tools .mono { color: var(--ink); min-width: 26px; }
 .lead-tools.write { margin-top: 6px; }
+.pat-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 10px; font-size: 13px; }
+.pat-tools .count { font: 12px var(--mono); color: var(--muted); min-width: 84px; }
+.pat-tools button { padding: 3px 10px; font-size: 13px; }
+.pat-tools .hint { margin-left: 4px; }
+.next-chords { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin-top: 2px; }
+.next-chords button { padding: 2px 7px; font-size: 12px; border-color: var(--chords-line); background: var(--chords-bg); white-space: nowrap; }
+.next-chords button b { font-family: var(--mono); }
 .lead-tools.write .hint { margin-left: 4px; }
 
 /* ---- first run and library */
