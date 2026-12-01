@@ -4,6 +4,7 @@ import {
   deleteLeadPass, editLead, pitchToLead, snapToScale, leadSpan,
   moveOp, stretchOp, reverseOp, quantizeOp, velocityOp, deleteOp, copyLead, pasteOp, invertOp, scaleTimeOp,
 } from "../editor/liveOps.js";
+import { suggestMelody, developMotif, motifSpan, addPassOp, fillFromOp } from "../editor/composeOps.js";
 import { engine } from "../audio/engine.js";
 
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
@@ -13,6 +14,7 @@ const ROW = 14; // px per semitone
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const isTyping = (el) => el?.matches?.("input:not([type=range]), select, textarea");
 const scaleIndex = (n) => n.oct * 7 + n.deg - 1;
+const newSeed = () => Math.floor(Math.random() * 2 ** 32);
 
 // Copied notes, kept for the life of the page so they can be pasted into another section or lane.
 let clipboard = [];
@@ -29,6 +31,7 @@ export default function LeadView({ song, inst, lane, section, sounding, liveNote
   const [tool, setTool] = useState("draw");      // what a drag on empty grid does: "draw" or "select"
   const [active, setActive] = useState(false);   // the roll has the keyboard
   const [, setClipCount] = useState(0);          // re-render when the clipboard changes
+  const [written, setWritten] = useState(null);  // the last thing written for the user: { pass } a melody, or { motif } a development
   const head = useRef(null), grid = useRef(null), card = useRef(null), hover = useRef(null);
 
   const len = section.bars * METERS[section.meter].barTicks, bar = METERS[section.meter].barTicks;
@@ -50,7 +53,7 @@ export default function LeadView({ song, inst, lane, section, sounding, liveNote
   const degreeOf = (p) => scale.indexOf((((p - TONICS[section.tonic]) % 12) + 12) % 12);
   const top = (p) => (hi - p) * ROW;
   const pct = (t) => `${(t / len) * 100}%`;
-  useEffect(() => { setPicked([]); }, [inst, lane.id]);
+  useEffect(() => { setPicked([]); setWritten(null); }, [inst, lane.id]);
 
   useEffect(() => {
     let raf;
@@ -106,7 +109,27 @@ export default function LeadView({ song, inst, lane, section, sounding, liveNote
     quantize: () => commit(quantizeOp(sel, unit, len)),
     move: (delta) => commit(moveOp(sel, delta, section, lane.register, len), "lead-nudge"),
     velocity: (v) => commit(velocityOp(sel, v), "lead-velocity"),
+    /** Write a melody over the section's chords as a new pass. `replace` drops an earlier suggestion first. */
+    suggest(replace = null) {
+      const op = addPassOp(suggestMelody(song, section, lane, newSeed()), replace);
+      const pass = op(notes).at(-1)?.pass;
+      commit(op);
+      setPicked([]);
+      setWritten(pass ? { pass } : null);
+    },
+    /** Fill the rest of the section from a motif, replacing what came after it. */
+    develop(motif) {
+      commit(fillFromOp(developMotif(song, section, lane, motif, newSeed()), motifSpan(section, motif).fillFrom));
+      setPicked([]);
+      setWritten({ motif });
+    },
+    again() {
+      if (written?.motif) cmd.develop(written.motif);
+      else cmd.suggest(passes.includes(written?.pass) ? written.pass : null);
+    },
   };
+  const motif = sel.map((i) => notes[i]);
+  const canDevelop = motif.length > 0 && motifSpan(section, motif).fillFrom < len;
   const keys = useRef(null);
   keys.current = { cmd, sel, unit, active };
 
@@ -275,6 +298,14 @@ export default function LeadView({ song, inst, lane, section, sounding, liveNote
           <input type="range" aria-label="Velocity" min="1" max="127" value={avgVel} disabled={!sel.length} onChange={(e) => cmd.velocity(+e.target.value)} />
           <span className="mono">{sel.length ? avgVel : ""}</span>
         </label>
+      </div>
+      <div className="lead-tools write" data-testid="lead-write">
+        <span className="count">Write for me</span>
+        <button onClick={() => cmd.suggest()} title="Writes a melody over this section's chords, as a new pass">Suggest melody</button>
+        <button onClick={() => cmd.develop(motif)} disabled={!canDevelop}
+          title="Fills the rest of the section from the selected notes: they come back varied and fitted to the chords. Replaces the notes after them">Develop selection</button>
+        <button onClick={cmd.again} disabled={!written} title="Replaces the last result with a different one">Try another</button>
+        <span className="hint">{written?.motif ? "Filled the rest of the section from your notes." : written ? `Wrote pass ${written.pass}.` : "A melody that follows the chords, or the rest of the section from a few notes you select."} {written ? "Undo takes it back." : ""}</span>
       </div>
       <p className="hint legend">
         Drag on the grid to draw a note; with the Select tool, or holding ⌘, drag a box around notes instead. ⇧-click adds a note to the selection.

@@ -145,6 +145,24 @@ How it works:
 - **Library entries are frozen**, like factory ones: a song holds a copy, and editing that copy moves it to a new ID, so the library always hands out what was saved.
 - **Authoring the factory content:** the Library dialog's "Export library.json" writes the factory library plus everything saved, in the format of `src/factory/library.json`. Replacing that file with the export makes the saved entries factory content. The starter song is an ordinary song file: open it, change it, "Save file", and replace `src/factory/starter.song.json`.
 
+## Writing leads for the user (`src/editor/composeOps.js`)
+
+Two buttons under the lead roll, "Write for me". Both are pure functions of the song and a seed.
+
+| Button | Does |
+| --- | --- |
+| Suggest melody | Writes a melody across the section as a new pass: one phrase of two bars (one in a section shorter than four), then that phrase again with a new ending, a contrasting phrase on the same rhythm, and a return that ends the section |
+| Develop selection | Takes the selected notes as the phrase (rounded out to whole bars) and fills the rest of the section from it the same way. It replaces the notes after the phrase |
+| Try another | Replaces the last result with a different one |
+
+Rules as built:
+
+- **Chord tones where they are heard.** A note on a strong beat (the bar line and the half bar; the bar line only in 3/4), a note of a dotted quarter or longer, and the last note of each phrase are tones of the chord under them. When a phrase returns over a different chord, such notes move one scale step to fit.
+- **The ending.** The last note is held and goes to the tonic if the last chord has it, otherwise to the nearest chord tone.
+- **Shape.** Steps are likelier than leaps, a leap is followed by a step back, a phrase rises in its first half and falls in its second, and everything stays in the lane's register. A phrase that leaves the register is moved by octaves.
+- **Contrast** keeps the rhythm and mirrors, reverses, rotates or stretches the pitches.
+- **Nothing new in the file.** The result is ordinary lead notes in their own pass, so it is edited, muted and deleted like a recorded pass, and each button press is one undo step.
+
 Limits so far: recording only over "Loop section", meter fixed at 4/4 (every factory pattern is 4/4), one pattern per lane per section (plus the kit fill), and pass mute lasts for the session.
 
 ## Deploy

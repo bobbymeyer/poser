@@ -317,6 +317,8 @@ button.chip { font-weight: 400; cursor: pointer; text-align: left; }
 .lead-tools label.off { opacity: .45; }
 .lead-tools input[type=range] { width: 110px; }
 .lead-tools .mono { color: var(--ink); min-width: 26px; }
+.lead-tools.write { margin-top: 6px; }
+.lead-tools.write .hint { margin-left: 4px; }
 
 /* ---- first run and library */
 .welcome { margin: 14px 24px 0; padding: 12px 16px; background: var(--chords-bg); border: 1px solid var(--chords-line); border-radius: 8px;
