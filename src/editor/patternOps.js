@@ -570,3 +570,71 @@ export function morphLane(song, sectionId, laneId, to) {
   const pattern = morphPattern(from, to, steps);
   return pattern ? setLanePattern(song, sectionId, laneId, { id: newId(song), pattern }) : song;
 }
+
+// ---- more from Mathews and Rosler: one line taking another's rhythm, and loops of unequal length
+
+const groupsIn = (pattern) => [...new Set(pattern.steps.map((s) => s.step))].sort((x, y) => x - y).map((step) => {
+  const here = pattern.steps.filter((s) => s.step === step);
+  return { step, notes: here.flatMap((s) => s.tones.map((tone) => ({ tone, oct: s.oct || 0 }))), len: Math.max(...here.map((s) => s.len)), vel: here[0].vel };
+});
+
+/**
+ * Move this pattern's notes onto another rhythm. `steps` is the other's onsets (`onsetSteps`).
+ * `amount` 1 puts a note on every one of them and nowhere else; lower amounts stop part of the
+ * way from this pattern's own rhythm. The pattern keeps what it plays: each note takes the chord
+ * tones (or, on a drum pad, the level) of whatever the pattern last played at that point, and a
+ * pitched note fills as much of its gap as before. On a drum pattern only `pad` is touched.
+ */
+export function lockRhythm(pattern, steps, amount = 1, pad = null) {
+  const grid = GRIDS[pattern.grid], n = stepCount(pattern), period = n * grid, w = Math.max(0, Math.min(1, amount));
+  const theirs = [...steps].filter((s) => s >= 0 && s < n).sort((x, y) => x - y).map((s) => s * grid);
+  if (!theirs.length || !w) return pattern;
+  if (pattern.kind === "drum") {
+    const mine = pattern.hits.filter((h) => h.pad === pad).sort((x, y) => x.step - y.step);
+    if (!mine.length) return pattern;
+    const own = mine.map((h) => h.step * grid);
+    const hits = mixOnsets({ onsets: own, period }, { onsets: theirs, period }, w, 0, period, grid).map((t) => ({ step: t / grid, pad, lv: mine[lastAt(own, period, t)].lv }));
+    if (JSON.stringify(hits) === JSON.stringify(mine)) return pattern;
+    return { ...pattern, hits: [...pattern.hits.filter((h) => h.pad !== pad), ...hits].sort((x, y) => x.step - y.step || x.pad - y.pad) };
+  }
+  const groups = groupsIn(pattern);
+  if (!groups.length) return pattern;
+  const own = groups.map((g) => g.step * grid), gap = gapFn(own, period);
+  const at = mixOnsets({ onsets: own, period }, { onsets: theirs, period }, w, 0, period, grid);
+  if (at.join() === own.join()) return pattern;
+  return withNotes(pattern, at.flatMap((t, i) => {
+    const g = groups[lastAt(own, period, t)], room = ((at[i + 1] ?? period) - t) / grid;
+    const len = Math.max(1, Math.round(Math.min(1, (g.len * grid) / gap(g.step * grid)) * room));
+    return g.notes.map((x) => ({ step: t / grid, tone: x.tone, len, vel: g.vel, oct: x.oct }));
+  }));
+}
+
+const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+const MAX_BARS = 16;
+
+/** The pitch-cycle lengths `phasePattern` can use on this pattern: from 2 up to one less than its number of notes. */
+export function phaseCycles(pattern) {
+  if (pattern.kind === "drum") return [];
+  const n = groupsIn(pattern).length;
+  return Array.from({ length: Math.max(0, n - 2) }, (_, i) => i + 2).filter((c) => Math.floor(MAX_BARS / pattern.bars) >= 2 && c / gcd(n, c) >= 2);
+}
+
+/**
+ * Let the pitches and the rhythm loop at different lengths. The rhythm (places, lengths,
+ * velocities) repeats as it is; the pitches repeat after only the first `cycle` of them, so each
+ * time round they fall on different notes of the rhythm. The pattern is written out until the
+ * two line up again, up to 16 bars. Pitched patterns only.
+ */
+export function phasePattern(pattern, cycle) {
+  if (pattern.kind === "drum") return pattern;
+  const groups = groupsIn(pattern), n = groups.length, len = stepCount(pattern);
+  if (!(cycle >= 2 && cycle < n)) return pattern;
+  const reps = Math.min(cycle / gcd(n, cycle), Math.floor(MAX_BARS / pattern.bars));
+  if (reps < 2) return pattern;
+  const notes = [];
+  for (let i = 0; i < n * reps; i++) {
+    const r = groups[i % n], p = groups[i % cycle], step = r.step + Math.floor(i / n) * len;
+    for (const x of p.notes) notes.push({ step, tone: x.tone, len: r.len, vel: r.vel, oct: x.oct });
+  }
+  return withNotes({ ...pattern, bars: pattern.bars * reps, name: `${pattern.name || "Pattern"} (${cycle}-note cycle)` }, notes);
+}

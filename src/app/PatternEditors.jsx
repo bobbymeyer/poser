@@ -4,7 +4,7 @@ import { PAD_NAMES, FACTORY_BY_ID } from "../factory/patterns.js";
 import {
   lanePatterns, linkCount, editPattern, makeUnique, blankPattern, applyEntry, setFill, setLane, libraryFor, stepCount,
   cycleHit, clearHit, notesOf, toggleNote, setNoteLen, setGrid, setPatternBars,
-  rotatePattern, morphTargets, morphLane, combinePattern, onsetSteps, chanceRhythm, thinPattern, varyPattern, generateFill,
+  rotatePattern, lockRhythm, phaseCycles, phasePattern, morphTargets, morphLane, combinePattern, onsetSteps, chanceRhythm, thinPattern, varyPattern, generateFill,
 } from "../editor/patternOps.js";
 import { engine } from "../audio/engine.js";
 
@@ -85,10 +85,12 @@ function rhythmSources(song, section, laneId) {
   return out;
 }
 
-const COMBINE_LABEL = { minus: "Remove where it plays", and: "Keep only where it plays", or: "Add where it plays", gaps: "Add in its gaps" };
+const COMBINE_LABEL = { minus: "Remove where it plays", and: "Keep only where it plays", or: "Add where it plays", gaps: "Add in its gaps", lock: "Move onto its rhythm" };
 
 /** One-click variations of the pattern on screen. `children` adds buttons of the editor's own. `kit` adds a pad to work on. */
-function Variations({ edit, linked, children, sources = [], kit = false, morph = null }) {
+function Variations({ edit, linked, children, sources = [], kit = false, morph = null, pattern = null }) {
+  const [lock, setLock] = useState(100), [cycle, setCycle] = useState(0);
+  const cycles = pattern ? phaseCycles(pattern) : [], cycleNow = cycles.includes(cycle) ? cycle : cycles.at(-1);
   const [morphTo, setMorphTo] = useState("");
   const to = morph?.targets.find((x) => x.id === morphTo) ?? morph?.targets[0];
   const [pad, setPad] = useState(1), [mode, setMode] = useState("minus"), [from, setFrom] = useState(""), [density, setDensity] = useState("medium"), [chance, setChance] = useState(50);
@@ -119,7 +121,12 @@ function Variations({ edit, linked, children, sources = [], kit = false, morph =
         <select aria-label="Combine with" data-testid="combine-from" value={source?.id ?? ""} onChange={(e) => setFrom(e.target.value)} disabled={!usable.length}>
           {usable.length ? usable.map((x) => <option key={x.id} value={x.id}>{x.label}</option>) : <option value="">nothing to combine with</option>}
         </select>
-        <button data-testid="combine-apply" disabled={!source} onClick={() => edit((p) => combinePattern(p, onsetSteps(p, source.pattern, source.pad), mode, target))}
+        {mode === "lock" && (
+          <label className="chance" title="How far the notes move: all the way onto the other rhythm, or part of the way from where they are now">
+            Loose <input type="range" min="10" max="100" step="10" value={lock} data-testid="lock-amount" aria-label="How closely to follow the other rhythm" onChange={(e) => setLock(+e.target.value)} /> Locked
+          </label>
+        )}
+        <button data-testid="combine-apply" disabled={!source} onClick={() => edit((p) => (mode === "lock" ? lockRhythm(p, onsetSteps(p, source.pattern, source.pad), lock / 100, target) : combinePattern(p, onsetSteps(p, source.pattern, source.pad), mode, target)))}
           title="Combines this rhythm with another lane's or pad's in this section. Places are compared in time, so different grids work. Added notes take the chord tones this pattern last played">Combine</button>
         <span className="sep" />
         <select aria-label="Chance rhythm density" data-testid="chance-density" value={density} onChange={(e) => setDensity(e.target.value)}>
@@ -131,6 +138,17 @@ function Variations({ edit, linked, children, sources = [], kit = false, morph =
         <button data-testid="chance-apply" onClick={() => edit((p) => chanceRhythm(p, newSeed(), density, target, chance / 100))}
           title={`Rewrites ${kit ? "this pad's hits" : "where the notes fall"} by chance: short gaps are common and long ones rare, so notes come in bursts with rests between. ${kit ? "" : "The pattern keeps what it plays, in order; each note lasts one step. "}Press again for another`}>Chance rhythm</button>
       </div>
+      {cycles.length > 0 && (
+        <div className="pat-tools" data-testid="pat-phase">
+          <span className="count">Pitch cycle</span>
+          <select aria-label="Notes in the pitch cycle" data-testid="phase-cycle" value={cycleNow} onChange={(e) => setCycle(+e.target.value)}>
+            {cycles.map((c) => <option key={c} value={c}>first {c} pitches</option>)}
+          </select>
+          <button data-testid="phase-apply" onClick={() => edit((p) => phasePattern(p, cycleNow))}
+            title="The rhythm repeats as it is, but the pitches come round sooner, so each time they land on different notes of the rhythm. The pattern is written out until the two line up again (up to 16 bars)">Loop pitches against the rhythm</button>
+          <span className="hint">A short pattern becomes a long phrase that does not repeat bar for bar.</span>
+        </div>
+      )}
       {morph && (
         <div className="pat-tools" data-testid="pat-morph">
           <span className="count">Morph</span>
@@ -292,6 +310,7 @@ export function StepEditor({ song, sectionId, lane, onSong, onPreview, saved = [
         </div>
       ) : <p className="hint">This lane has no pattern. Pick one below.</p>}
       {pattern && <Variations edit={edit} linked={linkCount(song, id) > 1} sources={rhythmSources(song, section, lane.id)}
+        pattern={stored}
         morph={{ targets: morphTargets(song, sectionId, lane.id, saved), apply: (to) => onSong(morphLane(song, sectionId, lane.id, to)) }} />}
       <p className="hint legend">Rows are chord tones counted up from the bottom of the voicing; rows past the top of the chord wrap up an octave. Click to add a note and drag right to hold it. Click a note to remove it. ⇧ click is louder, ⌥ click is softer. ↑ marks a note played an octave up.{lane.mono?.on ? ` This lane is mono (${lane.mono.priority} note wins), so notes stacked on the same step are filtered at playback.` : ""}</p>
       <Library song={song} lane={lane} slot="main" currentId={id} saved={saved}

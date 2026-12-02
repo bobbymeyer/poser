@@ -2,7 +2,7 @@
 // Growing a list means bumping RAILS_VERSION; old files stay valid.
 
 export const FORMAT_VERSION = 3;
-export const RAILS_VERSION = 4;
+export const RAILS_VERSION = 5;
 export const PPQ = 480;
 
 export const TONICS = {
@@ -67,6 +67,17 @@ export const BPM_MIN = 20, BPM_MAX = 300;
 // (the target set of Xenakis's Herma). Added in rails version 4.
 export const POOL_NAMES = ["A", "B", "C"];
 export const POOL_EXPRS = ["A", "B", "C", "A&B", "A|B", "A-B", "B-A", "A^B", "!A", "!B", "F"];
+
+// A lane's accent: how hard it plays by place in the bar, on top of whatever its pattern says.
+// Each entry scales velocity on [the bar line, the half bar, any other beat, between beats], or
+// for `backbeat` on [beats 1 and 3, beats 2 and 4, -, between beats]. Added in rails version 5.
+export const ACCENTS = {
+  none: null,
+  downbeat: [1.16, 1, 1, 0.9],
+  metric: [1.16, 1.07, 0.97, 0.86],
+  backbeat: [0.95, 1.15, 0, 0.88],
+  offbeat: [0.9, 0.9, 0.9, 1.1],
+};
 
 export const DRUM_VELOCITY = { g: 45, n: 96, a: 120 };
 

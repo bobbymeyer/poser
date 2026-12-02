@@ -3,6 +3,7 @@
 import { ROLE_DEFAULTS, FACTORY_SOUNDFONT } from "./template.js";
 import { ZONES } from "./liveOps.js";
 import { prune } from "./patternOps.js";
+import { ACCENTS } from "../core/rails.js";
 
 const touch = (song) => ({ ...song, updated_at: new Date().toISOString() });
 const NAMES = { kit: "Kit", bass: "Bass", pad: "Pad", arp: "Arp", comp: "Comp", lead: "Lead" };
@@ -19,6 +20,13 @@ export function setFeel(song, laneId, feel) {
 }
 
 /** Set which degrees a lead lane's keys and suggested melodies use: "full" or "pentatonic". Stamps the song like `setFeel`. */
+/** Set a lane's accent: a key of `ACCENTS`. Accents arrived in rails version 5. */
+export function setAccent(song, laneId, accent) {
+  const lane = song.lanes.find((l) => l.id === laneId);
+  if (!lane || !(accent in ACCENTS) || (lane.accent ?? "none") === accent) return song;
+  return touch({ ...song, rails_version: Math.max(song.rails_version, 5), lanes: song.lanes.map((l) => (l === lane ? { ...l, accent } : l)) });
+}
+
 export function setLeadScale(song, laneId, leadScale) {
   const lane = song.lanes.find((l) => l.id === laneId);
   if (!lane || (lane.lead_scale ?? "full") === leadScale) return song;

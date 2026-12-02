@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { FACTORY_SOUNDFONT, ROLE_DEFAULTS } from "../editor/template.js";
-import { useSoundFont, useMidiOut, setLaneSettings, setFeel, removeLane, bounceSkips } from "../editor/laneOps.js";
+import { useSoundFont, useMidiOut, setLaneSettings, setFeel, setAccent, removeLane, bounceSkips } from "../editor/laneOps.js";
 import { listSoundFonts } from "../storage/db.js";
 import { engine } from "../audio/engine.js";
 import { bounceWav } from "../audio/bounce.js";
@@ -126,6 +126,15 @@ export function SoundPanel({ song, lane, onSong }) {
         <label>Latency offset
           <input type="number" aria-label="Latency offset in milliseconds" min="-200" max="500" value={lane.latency_ms}
             onChange={(e) => { const v = e.target.valueAsNumber; if (Number.isFinite(v)) set({ latency_ms: Math.max(-200, Math.min(500, v)) }, "latency"); }} /> ms
+        </label>
+        <label title="How hard this lane plays by place in the bar, on top of what its pattern says. Downbeat leans on the bar line; Metric adds a lighter lean on the half bar; Backbeat leans on beats 2 and 4; Offbeat leans between the beats. Worked out at playback, so the notes themselves are not changed">Accent
+          <select aria-label="Accent" data-testid="accent" value={lane.accent ?? "none"} onChange={(e) => onSong(setAccent(song, lane.id, e.target.value))}>
+            <option value="none">None</option>
+            <option value="downbeat">Downbeat</option>
+            <option value="metric">Metric</option>
+            <option value="backbeat">Backbeat</option>
+            <option value="offbeat">Offbeat</option>
+          </select>
         </label>
         <label title="Plays this lane a little loosely: small shifts in timing and velocity, the same on every playback, in the bounce and in the MIDI file. The notes themselves are not changed">Feel
           <select aria-label="Feel" value={lane.feel ?? "exact"} onChange={(e) => onSong(setFeel(song, lane.id, e.target.value))}>

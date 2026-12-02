@@ -301,6 +301,20 @@ From Mathews and Rosler's chapter in *Music by Computers* (1969). The **Morph** 
 
 How it works: a rhythm is treated as a function of time whose value, at any moment, is the length of a note that would land back on the pattern. A weighted mix of two such functions is still a rhythm, so the in-between stages need no special cases for patterns with different numbers of notes. Results are snapped to the finer of the two grids. The two patterns must have the same meter.
 
+## Rhythm lock, pitch cycles and lane accents
+
+Three more from Mathews and Rosler's chapter in *Music by Computers*.
+
+- **Move onto its rhythm** (a fifth way to Combine, in the Rhythm row). The pattern keeps what it plays but takes its places from another lane's pattern or another kit pad: the bass onto the kick, a comp onto the pad. Each note takes the chord tones the pattern was playing at that moment, and fills as much of its gap as before. The Loose-Locked slider stops part of the way.
+- **Pitch cycle** (pitched patterns, a row of its own). The rhythm repeats as it is but the pitches come round after only the first few of them, so each time they land on different notes of the rhythm. A one-bar riff of four notes with a three-pitch cycle becomes a three-bar phrase. The pattern is written out until the two line up again, up to 16 bars.
+- **Accent** (per lane, next to Feel in the sound panel). How hard the lane plays by place in the bar, on top of what its pattern says: Downbeat leans on the bar line, Metric adds a lighter lean on the half bar, Backbeat leans on beats 2 and 4, Offbeat leans between the beats. It is worked out at playback like feel and swing, so patterns and lead notes are unchanged, and it applies in the bounce and the `.mid` export.
+
+Notes:
+
+- **Lock and pitch cycle rewrite the pattern**, one undo step each, everywhere it is linked. Use Make unique first to change one section only.
+- **Accent is measured before swing**, so a swung off-beat still counts as an off-beat.
+- **Rails version 5.** Choosing an accent stamps the song with `rails_version` 5.
+
 ## Deploy
 
 `.github/workflows/pages.yml` tests, builds and publishes `dist` to GitHub Pages on every push to `main`, and can be run by hand. bobbymeyer.com proxies `/poser/` to that deploy. Pages has to be switched on once under Settings -> Pages -> Source: GitHub Actions.

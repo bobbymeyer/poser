@@ -1,7 +1,7 @@
 // Resolver: a song document in, a flat list of timed notes out.
 // Everything derived (pitches, swing, mono suppression, tempo map) is computed here and never stored.
 
-import { PPQ, METERS, GRIDS, SWINGS, FEELS, DRUM_VELOCITY, DENSITY_TABLE, DYNAMICS, REGISTERS, REGISTER_ROLES } from "./rails.js";
+import { PPQ, METERS, GRIDS, SWINGS, FEELS, DRUM_VELOCITY, DENSITY_TABLE, ACCENTS, DYNAMICS, REGISTERS, REGISTER_ROLES } from "./rails.js";
 import { keyed, resolveChord, bassVoicing, nearestVoicing, tonePitch, leadPitch, swingTick } from "./theory.js";
 
 // Repeatable "randomness" for a lane's feel: a number from -1 to 1, likeliest near 0 (the sum of
@@ -68,6 +68,25 @@ function keeper(pattern, level) {
   const best = ranks.length ? Math.min(...ranks) : -1;
   return (t) => rank(t % meter.barTicks) === best;
 }
+
+/**
+ * A lane's accent as a function from a tick in the section (before swing) to a velocity scale.
+ * Beats are dotted quarters in 6/8 and quarters otherwise; the half bar exists only where the
+ * bar has an even number of beats.
+ */
+export function accentOf(lane, meterName) {
+  const shape = ACCENTS[lane.accent];
+  if (!shape) return null;
+  const meter = METERS[meterName], beat = meter.den === 8 ? 720 : 480, beats = meter.barTicks / beat;
+  return (tick) => {
+    const t = tick % meter.barTicks;
+    if (t % beat) return shape[3];
+    const b = t / beat;
+    if (lane.accent === "backbeat") return b % 2 ? shape[1] : shape[0];
+    return b === 0 ? shape[0] : beats % 2 === 0 && b === beats / 2 ? shape[1] : shape[2];
+  };
+}
+const scaled = (vel, by) => Math.max(1, Math.min(127, Math.round(vel * by)));
 
 const LEGATO_OVERLAP = 10; // ticks a cut note is held past the next note-on, for MIDI-out legato
 
@@ -179,6 +198,7 @@ export function resolveSection(song, stored, leads = {}, lanes = new Map(song.la
 
     const voicings = lane.role === "kit" ? null : laneVoicings(chords, lane);
     const up = REGISTER_ROLES.includes(lane.role) ? lift : 0;
+    const accent = accentOf(lane, section.meter);
     const raised = (pitch) => (pitch + up <= 120 ? pitch + up : pitch);
 
     for (const clip of clips) {
@@ -190,7 +210,7 @@ export function resolveSection(song, stored, leads = {}, lanes = new Map(song.la
       const warp = swung && pattern.grid !== "1/16t" ? (t) => swingTick(t, swingUnit, ratio) : (t) => t;
       const push = (start, end, pitch, vel, extra) => {
         const a = warp(start), b = warp(end);
-        laneNotes.push({ lane: laneId, tick: a, len: Math.max(1, b - a), pitch, vel, ...extra });
+        laneNotes.push({ lane: laneId, tick: a, len: Math.max(1, b - a), pitch, vel: accent ? scaled(vel, accent(start)) : vel, ...extra });
       };
       // "bar" patterns stay locked to the section's bar lines; "free" ones start with the clip.
       const origin = pattern.loop === "free" ? clip.start : Math.floor(clip.start / patLen) * patLen;
@@ -234,13 +254,13 @@ export function resolveSection(song, stored, leads = {}, lanes = new Map(song.la
   for (const [laneId, lead] of Object.entries(leads || {})) {
     const lane = lanes.get(laneId);
     if (!lane || laneLevel(inst, lane) === "silent") continue;
-    const leadNotes = [];
+    const leadNotes = [], accent = accentOf(lane, section.meter);
     for (const n of lead.notes || []) {
       if (n.start >= sectionLen) continue;
       // `from` is where the note is stored, which a feel may move it away from.
       leadNotes.push({
         lane: laneId, tick: n.start, len: Math.max(1, Math.min(n.len, sectionLen - n.start)),
-        pitch: leadPitch(n, section, lane.register), vel: n.vel, pass: n.pass, from: n.start,
+        pitch: leadPitch(n, section, lane.register), vel: accent ? scaled(n.vel, accent(n.start)) : n.vel, pass: n.pass, from: n.start,
       });
     }
     for (const n of applyFeel(leadNotes, lane, sectionLen)) out(n);

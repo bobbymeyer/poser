@@ -1,6 +1,6 @@
 // JSON Schema for song files, format_version 2 (older files are migrated before they are checked). Enumerations come straight from the rails.
 
-import { TONICS, MODES, METERS, GRIDS, SWINGS, FEELS, LEAD_SCALES, ACTIVITY, DENSITY_MAX, POOL_NAMES, POOL_EXPRS, TEMPO_UNITS, BPM_MIN, BPM_MAX, DYNAMICS, REGISTERS, DEGREES, BORROWED, ROLES, MONO_PRIORITIES, SUS } from "./rails.js";
+import { TONICS, MODES, METERS, GRIDS, SWINGS, FEELS, LEAD_SCALES, ACCENTS, ACTIVITY, DENSITY_MAX, POOL_NAMES, POOL_EXPRS, TEMPO_UNITS, BPM_MIN, BPM_MAX, DYNAMICS, REGISTERS, DEGREES, BORROWED, ROLES, MONO_PRIORITIES, SUS } from "./rails.js";
 
 const int = (minimum, maximum) => ({ type: "integer", minimum, ...(maximum === undefined ? {} : { maximum }) });
 const str = { type: "string", minLength: 1 };
@@ -29,7 +29,7 @@ const lane = obj({
   mono: obj({ on: { type: "boolean" }, priority: { enum: MONO_PRIORITIES }, legato: { type: "boolean" } }),
   register: { type: "array", items: midi7, minItems: 2, maxItems: 2 },
   swing: { enum: Object.keys(SWINGS) }, swing_follow: { type: "boolean" },
-  feel: { enum: Object.keys(FEELS) }, lead_scale: { enum: LEAD_SCALES },
+  feel: { enum: Object.keys(FEELS) }, accent: { enum: Object.keys(ACCENTS) }, lead_scale: { enum: LEAD_SCALES },
   pads: { type: "array", items: midi7, minItems: 10, maxItems: 10 },
   choke: { type: "array", items: { type: "array", items: int(1, 10), minItems: 2 } },
 }, ["id", "role", "name", "instrument", "zones", "volume", "pan", "mute", "solo", "latency_ms"]);
