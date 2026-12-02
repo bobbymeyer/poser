@@ -69,6 +69,12 @@ function Tools({ infos, active, ops, library = [], formLibrary = [] }) {
         {SONG_FORMS.map((f) => <option key={f.id} value={f.id}>{f.name} · {f.parts.length} sections</option>)}
       </select>
       <button onClick={ops.duplicate} title="Add another linked instance of this section (or Alt-drag a card)">Duplicate (linked)</button>
+      <button data-testid="variants-make" onClick={ops.variants}
+        title="Puts up to four trial copies of this section after it, each with one thing changed and named for it: the kit varied, the bass moved onto the kick, a new melody, the chords struck again and so on. Play through them, then keep the one you like. Press again for a different set. One undo step">Make four variants</button>
+      {infos[active]?.variantOf && <button data-testid="variants-keep" onClick={ops.keepVariant}
+        title="This variant takes the original section's place everywhere it plays, and the other variants are removed">Keep this variant</button>}
+      {infos[active]?.variants > 0 && <button data-testid="variants-drop" onClick={ops.dropVariants}
+        title="Removes every trial variant of this section and leaves the original as it was">Discard {infos[active].variants === 1 ? "the variant" : `${infos[active].variants} variants`}</button>}
       <button aria-label="Move earlier" disabled={active === 0} onClick={() => ops.move(active, active - 1)}>◀</button>
       <button aria-label="Move later" disabled={active === infos.length - 1} onClick={() => ops.move(active, active + 1)}>▶</button>
       <button disabled={infos.length < 2} onClick={ops.remove}>Delete</button>

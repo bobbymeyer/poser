@@ -4,7 +4,7 @@
 
 import { METERS, GRIDS, TONICS, MODES } from "../core/rails.js";
 import { pitchAtOrAbove } from "../core/theory.js";
-import { editPattern, notesOf, stepCount } from "./patternOps.js";
+import { editPattern, notesOf, stepCount, strikes } from "./patternOps.js";
 
 // The four rows of keys that can be claimed, as `KeyboardEvent.code` values, and their labels.
 export const KEY_ROWS = [
@@ -274,6 +274,25 @@ export function reverseOp(indices) {
     if (indices.length < 2) return list;
     const [a, b] = leadSpan(list, indices);
     return only(indices, (n) => ({ ...n, start: a + b - (n.start + n.len) }))(list);
+  };
+}
+
+/**
+ * Strike held lead notes again: each chosen note lasting `minTicks` or longer is cut into notes
+ * `every` ticks long, with velocities shaped by `how` ("pulse", "fade" or "swell", see `strikes`).
+ * The pieces stay in the note's pass. With no notes chosen, every note in the lane is looked at.
+ */
+export function restrikeOp(indices, minTicks, how = "pulse", every = 480) {
+  return (list) => {
+    const chosen = new Set(indices.length ? indices : list.map((_, i) => i));
+    let changed = false;
+    const out = list.flatMap((n, i) => {
+      if (!chosen.has(i) || n.len < minTicks) return [n];
+      const parts = strikes(n.len, every, n.vel, how);
+      if (parts.length > 1) changed = true;
+      return parts.map((p) => ({ ...n, start: n.start + p.at, len: p.len, vel: p.vel }));
+    });
+    return changed ? out : list;
   };
 }
 

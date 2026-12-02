@@ -187,7 +187,7 @@ Next chords: up to three chips under "Next" in the chord lane header. Clicking o
 | Part | Where | Notes |
 | --- | --- | --- |
 | Shape velocity | `shapeOp` in `src/editor/liveOps.js`, a row under the lead roll | Sets the selected notes' velocities along a ramp from the first note to the last: a from value, a to value, and a curve (Even, Late, Early). Notes that start together get one velocity. One undo step |
-| Feel | `FEELS` in `src/core/rails.js`, `applyFeel` in `src/core/resolve.js`, `setFeel` in `src/editor/laneOps.js`, a select in the sound panel | A lane preset: Exact, Light (up to 8 ticks and 8 velocity either way) or Loose (16 and 14) |
+| Feel | `FEELS` in `src/core/rails.js`, `applyFeel` in `src/core/resolve.js`, `setFeel` in `src/editor/laneOps.js`, a select in the sound panel | A lane preset: Exact, Light (up to 8 ticks and 8 velocity either way) or Loose (16 and 14); Drifting and Live are described further down |
 
 How feel works:
 
@@ -288,6 +288,48 @@ The last two ideas from *Musiques formelles*.
 - **Texture generators** (Regular to Random, in the Texture header). In the middle the five buttons work as described above. To the left the likeliest thing always happens: Build moves one level at a time, Scatter gives every cell the average level, Contrast keeps to the best-scoring pairings, and Linked settles into a fixed cycle. To the right every outcome is as likely as any other.
 - **Chance rhythm** (Even to Bursts, in the Rhythm row). In the middle gaps follow the chance law. To the left they even out until the notes are equally spaced; to the right the bursts get tighter and the rests longer, with the same number of notes on average.
 - **Not stored.** The slider is a setting of the tool, not of the song. As Xenakis warns, it measures order, not quality.
+
+## Morphing one pattern into another
+
+From Mathews and Rosler's chapter in *Music by Computers* (1969). The **Morph** row is under the Rhythm row in both pattern editors.
+
+- **What it does.** Pick a pattern to end on and press "Morph across this section". The lane's pattern in this section is replaced by one that starts as it was and ends as the other, changing a little each time the pattern comes round. An 8-bar section with a 1-bar pattern gets eight stages.
+- **What you can morph into.** The lane's patterns in the song's other sections come first (so a verse can grow into the chorus groove), then the library's patterns for that lane.
+- **Drums.** Each pad is blended on its own. A pad both patterns use has its hits slide from the old places to the new ones. A pad only one pattern uses fades out or in, least important hits first.
+- **Pitched lanes.** The places, the chord tones, the octave, the velocity and how much of its gap each note fills are all blended.
+- **The original is kept.** The section gets a new pattern named "A → B". Other sections that play A or B are unaffected, and the kit's fill stays.
+
+How it works: a rhythm is treated as a function of time whose value, at any moment, is the length of a note that would land back on the pattern. A weighted mix of two such functions is still a rhythm, so the in-between stages need no special cases for patterns with different numbers of notes. Results are snapped to the finer of the two grids. The two patterns must have the same meter.
+
+## Rhythm lock, pitch cycles and lane accents
+
+Three more from Mathews and Rosler's chapter in *Music by Computers*.
+
+- **Move onto its rhythm** (a fifth way to Combine, in the Rhythm row). The pattern keeps what it plays but takes its places from another lane's pattern or another kit pad: the bass onto the kick, a comp onto the pad. Each note takes the chord tones the pattern was playing at that moment, and fills as much of its gap as before. The Loose-Locked slider stops part of the way.
+- **Pitch cycle** (pitched patterns, a row of its own). The rhythm repeats as it is but the pitches come round after only the first few of them, so each time they land on different notes of the rhythm. A one-bar riff of four notes with a three-pitch cycle becomes a three-bar phrase. The pattern is written out until the two line up again, up to 16 bars.
+- **Accent** (per lane, next to Feel in the sound panel). How hard the lane plays by place in the bar, on top of what its pattern says: Downbeat leans on the bar line, Metric adds a lighter lean on the half bar, Backbeat leans on beats 2 and 4, Offbeat leans between the beats. It is worked out at playback like feel and swing, so patterns and lead notes are unchanged, and it applies in the bounce and the `.mid` export.
+
+Notes:
+
+- **Lock and pitch cycle rewrite the pattern**, one undo step each, everywhere it is linked. Use Make unique first to change one section only.
+- **Accent is measured before swing**, so a swung off-beat still counts as an off-beat.
+- **Rails version 5.** Choosing an accent stamps the song with `rails_version` 5.
+
+## Melody rules, drifting feel and striking held notes again
+
+Three more ideas from *Music by Computers* (von Foerster and Beauchamp, 1969).
+
+- **Melody rules** (`src/editor/composeOps.js`; the "leaps up to" select in the lead's Write for me row). Suggest melody and Develop selection now write by three rules. No move inside a phrase is wider than the setting (a fourth, a fifth or an octave), and none is a tritone. A leap of a fourth or more is answered by a step back the other way. And a tendency note resolves: the 7th rises to 1 and the 4th falls to 3, in the modes where those notes sit a semitone away (so not in Aeolian). The writer leans toward the rules as it goes, then `mend` moves single notes that still break one, and of up to twelve melodies from one seed the cleanest is kept. Strong, long and last notes stay chord tones through all of this. Notes a beat or more apart count as separate phrases, and between phrases only a move wider than an octave counts. `melodyFaults` lists what a line breaks. A motif you wrote is never changed, so a development can only keep the rules as far as the motif allows.
+- **Drifting and Live feels** (two more values of the lane's Feel). Drifting is Light plus a slow wander: the lane moves up to 14 ticks ahead of and behind the beat, and a little louder and softer, over a few bars. Live adds slips: about one off-beat note in 25 comes in 36 ticks late and quieter, or is left out. A note on a beat never slips, and a lead note or a note longer than a beat is never left out. Like the other feels it is worked out at playback from the lane and the note's place, so it is the same every time, in the bounce and in the `.mid` export. Choosing either stamps the song rails version 6.
+- **Held notes: Strike again** (`restrikePattern` in `src/editor/patternOps.js`, `restrikeOp` in `src/editor/liveOps.js`; a row in the pitched pattern editor and in the lead editor). The row counts the notes held longer than about 2 seconds at the section's tempo. One click cuts each into repeated notes every half beat, beat or two beats: Repeat it leans on the first strike, Repeat, fading dies away, Repeat, growing builds to the note's own velocity. In a pattern, Stagger the chord instead brings a held chord's notes in one after another, lowest first, still ending together. In the lead editor the button works on the selected notes if there are any.
+
+## A harmony voice, four variants and notes that ring over a section's end
+
+The last three ideas taken from *Music by Computers*.
+
+- **Harmony** (`harmonise` in `src/editor/composeOps.js`; a row in the lead editor). Add harmony writes a second voice with the line's rhythm, a third or a sixth away within the key, as a new pass. "Thirds and sixths below" picks note by note: the interval that is a tone of the chord under it, otherwise the one nearer the voice's last note. The voice keeps to the lane's register, its scale and the section's note pool, and is a little quieter. It works on the selected notes or on all of them, and can be written to this lane or to the other lead lane. A mono lane plays only one of the two voices, and the row says so.
+- **Make four variants** (`src/editor/variantOps.js`; buttons in the arrangement strip's tools). One click puts up to four trial copies of the section after it in the arrangement, each with one thing changed and named for it, such as "Verse (bass on the kick)". The changes come from what the app already does: the kit varied or thinned, the bass thinned or moved onto the kick, a new melody, the melody in thirds and sixths, held chords struck again, a chord lane's rhythm by chance. Only changes that apply to the song are used, and pressing again starts from a different one. Play through them, then **Keep this variant** (it takes the original's place everywhere the original plays, keeps the original's name, and the others go) or **Discard variants**. A trial copy is an ordinary section with a `variant_of` field naming its original.
+- **Section ends: Ring on** (a lane setting in the sound panel, `hold` on the lane; `resolveSong`). A note that reaches the end of a section sounds on into the next one until the lane's next note there, for at most a bar (`RING_MAX`). That gives a last melody note tied over the bar line, or a pedal note under a new section. A lane whose next section starts with a note on the first beat is unchanged, the song's last section still ends where it ends, and the kit never rings. It is worked out at playback, so the stored notes are not changed, and it applies in the bounce and the `.mid` export. Both this and `variant_of` are rails version 7.
 
 ## Deploy
 

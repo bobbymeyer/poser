@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { FACTORY_SOUNDFONT, ROLE_DEFAULTS } from "../editor/template.js";
-import { useSoundFont, useMidiOut, setLaneSettings, setFeel, removeLane, bounceSkips } from "../editor/laneOps.js";
+import { useSoundFont, useMidiOut, setLaneSettings, setFeel, setAccent, setHold, removeLane, bounceSkips } from "../editor/laneOps.js";
 import { listSoundFonts } from "../storage/db.js";
 import { engine } from "../audio/engine.js";
 import { bounceWav } from "../audio/bounce.js";
@@ -127,13 +127,32 @@ export function SoundPanel({ song, lane, onSong }) {
           <input type="number" aria-label="Latency offset in milliseconds" min="-200" max="500" value={lane.latency_ms}
             onChange={(e) => { const v = e.target.valueAsNumber; if (Number.isFinite(v)) set({ latency_ms: Math.max(-200, Math.min(500, v)) }, "latency"); }} /> ms
         </label>
-        <label title="Plays this lane a little loosely: small shifts in timing and velocity, the same on every playback, in the bounce and in the MIDI file. The notes themselves are not changed">Feel
-          <select aria-label="Feel" value={lane.feel ?? "exact"} onChange={(e) => onSong(setFeel(song, lane.id, e.target.value))}>
+        <label title="How hard this lane plays by place in the bar, on top of what its pattern says. Downbeat leans on the bar line; Metric adds a lighter lean on the half bar; Backbeat leans on beats 2 and 4; Offbeat leans between the beats. Worked out at playback, so the notes themselves are not changed">Accent
+          <select aria-label="Accent" data-testid="accent" value={lane.accent ?? "none"} onChange={(e) => onSong(setAccent(song, lane.id, e.target.value))}>
+            <option value="none">None</option>
+            <option value="downbeat">Downbeat</option>
+            <option value="metric">Metric</option>
+            <option value="backbeat">Backbeat</option>
+            <option value="offbeat">Offbeat</option>
+          </select>
+        </label>
+        <label title="Plays this lane a little loosely: small shifts in timing and velocity, the same on every playback, in the bounce and in the MIDI file. Drifting also wanders slowly ahead of and behind the beat over a few bars. Live adds a rare note that comes in late or is left out, never one on the beat. The notes themselves are not changed">Feel
+          <select aria-label="Feel" data-testid="feel" value={lane.feel ?? "exact"} onChange={(e) => onSong(setFeel(song, lane.id, e.target.value))}>
             <option value="exact">Exact</option>
             <option value="light">Light</option>
             <option value="loose">Loose</option>
+            <option value="drifting">Drifting</option>
+            <option value="live">Live</option>
           </select>
         </label>
+        {!kit && (
+          <label title="What happens to a note that reaches the end of a section. Cut stops it there. Ring on lets it sound into the next section until this lane's next note, for up to a bar: a last melody note tied over the bar line, or a pedal note under a new section. Worked out at playback; the notes themselves are not changed">Section ends
+            <select aria-label="Section ends" data-testid="hold" value={lane.hold ?? "cut"} onChange={(e) => onSong(setHold(song, lane.id, e.target.value))}>
+              <option value="cut">Cut</option>
+              <option value="ring">Ring on</option>
+            </select>
+          </label>
+        )}
         {!kit && lane.mono && (
           <label>Voices
             <select aria-label="Voices" value={lane.mono.on ? lane.mono.priority : "poly"}

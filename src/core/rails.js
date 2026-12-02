@@ -2,7 +2,7 @@
 // Growing a list means bumping RAILS_VERSION; old files stay valid.
 
 export const FORMAT_VERSION = 3;
-export const RAILS_VERSION = 4;
+export const RAILS_VERSION = 7;
 export const PPQ = 480;
 
 export const TONICS = {
@@ -33,7 +33,20 @@ export const SWINGS = { straight: 0.5, light: 0.54, medium: 0.58, shuffle: 2 / 3
 
 // How loosely a lane is played: the most a note may move in time (ticks) and in velocity, either way.
 // Added in rails version 2.
-export const FEELS = { exact: { time: 0, vel: 0 }, light: { time: 8, vel: 8 }, loose: { time: 16, vel: 14 } };
+export const FEELS = {
+  exact: { time: 0, vel: 0 }, light: { time: 8, vel: 8 }, loose: { time: 16, vel: 14 },
+  // Added in rails version 6. `drift` is how far (in ticks) the lane wanders ahead of and behind
+  // the beat over a few bars; `slip` is the share of off-beat notes that come in late or are left out.
+  drifting: { time: 8, vel: 8, drift: 14 },
+  live: { time: 12, vel: 10, drift: 14, slip: 0.04 },
+};
+// What a lane does with a note that reaches the end of a section: `cut` stops it there; `ring`
+// lets it sound on into the next section until the lane's next note, for at most `RING_MAX` ticks.
+// Added in rails version 7.
+export const HOLDS = ["cut", "ring"];
+export const RING_MAX = 1920;
+// A slipped note comes in this many ticks late and this much quieter.
+export const SLIP = { late: 36, vel: 0.8 };
 
 // Which scale degrees a lead lane's keys and suggested melodies use. Added in rails version 2.
 export const LEAD_SCALES = ["full", "pentatonic"];
@@ -67,6 +80,17 @@ export const BPM_MIN = 20, BPM_MAX = 300;
 // (the target set of Xenakis's Herma). Added in rails version 4.
 export const POOL_NAMES = ["A", "B", "C"];
 export const POOL_EXPRS = ["A", "B", "C", "A&B", "A|B", "A-B", "B-A", "A^B", "!A", "!B", "F"];
+
+// A lane's accent: how hard it plays by place in the bar, on top of whatever its pattern says.
+// Each entry scales velocity on [the bar line, the half bar, any other beat, between beats], or
+// for `backbeat` on [beats 1 and 3, beats 2 and 4, -, between beats]. Added in rails version 5.
+export const ACCENTS = {
+  none: null,
+  downbeat: [1.16, 1, 1, 0.9],
+  metric: [1.16, 1.07, 0.97, 0.86],
+  backbeat: [0.95, 1.15, 0, 0.88],
+  offbeat: [0.9, 0.9, 0.9, 1.1],
+};
 
 export const DRUM_VELOCITY = { g: 45, n: 96, a: 120 };
 

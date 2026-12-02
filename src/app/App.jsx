@@ -8,6 +8,7 @@ import { progressionFrom, patternEntry, sectionEntry, addLibrarySection, applySo
 import { loadUserLibrary, saveLibraryEntry, deleteLibraryEntry } from "../storage/library.js";
 import { Progressions, LibraryDialog } from "./Library.jsx";
 import { setBars, setLane, applyEntry } from "../editor/patternOps.js";
+import { makeVariants, keepVariant, dropVariants, variantOf } from "../editor/variantOps.js";
 import { addSection, copyLinked, moveInstance, bake, removeInstance, describeArrangement, bakeName } from "../editor/arrangeOps.js";
 import { saveProject, loadLastProject, getProject, takeSnapshot, getSnapshot, markBackup, backupStatus, requestPersistence } from "../storage/db.js";
 import { watchTabs } from "../storage/tabs.js";
@@ -262,6 +263,13 @@ export default function App() {
     arcTexture: (chance) => { const { song, inst } = api.cur(); api.replace(arcTexture(song, Math.floor(Math.random() * 2 ** 32), chance), inst); },
     contrastTexture: (chance) => { const { song, inst } = api.cur(); api.replace(contrastTexture(song, Math.floor(Math.random() * 2 ** 32), chance), inst); },
     clearTexture: () => { const { song, inst } = api.cur(); api.replace(clearTexture(song), inst); },
+    variants: () => { const { song, inst } = api.cur(); const r = makeVariants(song, inst, Math.floor(Math.random() * 2 ** 32)); if (r.made.length) api.replace(r.song, inst + 1); },
+    keepVariant: () => { const { song, inst } = api.cur(); const r = keepVariant(song, inst); api.replace(r.song, r.index); },
+    dropVariants: () => {
+      const { song, inst } = api.cur(), sid = song.arrangement[inst].section, origin = variantOf(song, sid) ?? sid;
+      const next = dropVariants(song, origin), at = next.arrangement.findIndex((a) => a.id === song.arrangement[inst].id);
+      api.replace(next, at >= 0 ? at : Math.max(0, next.arrangement.findIndex((a) => a.section === origin)));
+    },
     remove: () => { const { song, inst } = api.cur(); api.replace(removeInstance(song, inst), Math.min(inst, song.arrangement.length - 2)); },
   }), [api]);
 

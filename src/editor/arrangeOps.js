@@ -11,7 +11,7 @@ export const SECTION_TEMPLATES = [
 ];
 
 const touch = (song) => ({ ...song, updated_at: new Date().toISOString() });
-const newId = (prefix, taken) => {
+export const newId = (prefix, taken) => {
   let id;
   do id = `${prefix}_${Math.random().toString(36).slice(2, 8)}`; while (taken(id));
   return id;
@@ -102,6 +102,8 @@ export function describeArrangement(song) {
     return {
       index, id: inst.id, sectionId: inst.section, name: s.name, bars: s.bars, tonic: s.tonic, mode: s.mode, bpm: s.bpm, meter: s.meter,
       ordinal, count: instanceCount(song, inst.section),
+      variantOf: song.sections[inst.section].variant_of ?? null,
+      variants: Object.values(song.sections).filter((x) => x.variant_of === (song.sections[inst.section].variant_of ?? inst.section)).length,
       lift, keyChanged: !!prev && (lift !== 0 || prev.mode !== s.mode), tempoChanged: !!prev && prev.bpm !== s.bpm,
     };
   });
