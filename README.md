@@ -1,14 +1,24 @@
 # Layered Composer
 
-A browser-based, layer-oriented composition app. Static site, no accounts, no server.
+A browser tool that writes a strong start for a song and hands it to your DAW as MIDI. Static site, no accounts, no server.
 
 - [`HANDOFF.md`](HANDOFF.md): the brief, settled decisions, and build order
 - [`docs/song-format.md`](docs/song-format.md): file-format spec, with [`docs/example.song.json`](docs/example.song.json)
 - [`docs/mockups/`](docs/mockups): UI mockups (open `Main.dc.html` first)
 
-## Status
+## What it does
 
-All nine phases of the handoff are built: the timing spike, the core (theory, resolver, MIDI export, validation), the chord lane app, pattern lanes, sections with an arrangement, live play with recording, sound sources with a mixer and WAV bounce, storage hardening with migrations, and starter content with a library.
+One screen (`src/app/App.jsx`, `src/app/Sketch.jsx`):
+
+1. **Generate.** Pick a style (pop / rock, dance, hip-hop, ballad, shuffle, bossa) and a form (full song, verse and chorus, AABA, one loop), set the key and tempo, and press Generate. You get a whole song: sections with chords, drums with fills, a bass line, two chord parts, a melody, and a build across the song (a quiet intro, verses that hold back, loud choruses, a soft bridge). Generate again for another; Undo brings the last one back.
+2. **Fiddle, from above.** Click a section to open it: change a chord from the dropdown under it, ask for other chords, change its length or key, repeat, move or delete it. Each cell of the grid sets how much a part plays in a section (the bar) and how hard (the tag). ↻ on a part swaps it for another across the song; "Another build" redraws who plays where.
+3. **Export MIDI.** One track per part, with tempo. Notes are refined in the DAW, not here. Bounce to WAV, song files and the song list are under More.
+
+The generator is `src/editor/generate.js`: `generateSong`, and the swaps `rerollChords`, `rerollLane`, `rerollShape`, `resetShape`, `addPart`. It builds an ordinary song document from the factory patterns, so the resolver, MIDI export, storage and file format are unchanged.
+
+### What was removed from the interface
+
+The app used to be a detailed editor. The Patterns view (step and drum editors, the piano roll, recording and the keyboard overlay, the sound panel, the mode strip) and the library dialogs are gone from the interface. Their pure operations remain in `src/editor/` with their tests, and several feed the generator (melody writing, texture, chords), but nothing on screen reaches the rest. **The sections below from "Phase 2" on describe that earlier editor**; read them as notes on the code in `src/core/` and `src/editor/`, not on the current screen. Songs made in the earlier editor still open, play and export.
 
 ## Run
 

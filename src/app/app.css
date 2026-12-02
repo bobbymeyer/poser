@@ -441,3 +441,30 @@ button.crow-label.lane:hover { text-decoration: underline; }
 .generators { margin-top: 16px; }
 .generators button { padding: 4px 9px; font-size: 13px; }
 @media (max-width: 760px) { .compose { padding-left: 12px; padding-right: 12px; } }
+
+/* ---- the single screen */
+.start { display: flex; align-items: flex-end; gap: 14px; flex-wrap: wrap; padding: 16px 24px 4px; }
+.start label { display: flex; flex-direction: column; gap: 3px; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.start label > span { display: flex; gap: 4px; }
+.start select, .start input { font-size: 15px; letter-spacing: 0; text-transform: none; font-weight: 400; color: var(--ink); padding: 7px 8px; border: 1px solid #CFCBC0; border-radius: 6px; background: var(--card); }
+.start input[type=number] { width: 74px; font-family: var(--mono); }
+.start .divider { align-self: stretch; width: 1px; background: var(--line); margin: 0 4px; }
+button.big { padding: 8px 22px; font-size: 15px; }
+.top .check { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.more-wrap { position: relative; }
+.more-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; background: var(--card); border: 1px solid #CFCBC0; border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.14); padding: 4px; display: flex; flex-direction: column; min-width: 210px; }
+.more-menu button { border: 0; text-align: left; border-radius: 5px; font-weight: 400; white-space: nowrap; }
+.more-menu button:hover { background: var(--ground); }
+.crow-label.lane { gap: 5px; }
+.crow-label.lane .lname { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.crow-label.lane.muted .lname { color: var(--muted); text-decoration: line-through; }
+button.mini { padding: 0 6px; line-height: 20px; font-size: 12px; border-radius: 4px; }
+button.mini[aria-pressed=true] { background: var(--ink); color: #fff; border-color: var(--ink); }
+.crow-label.corner select { width: 100%; padding: 5px 6px; font-size: 13px; border: 1px solid #CFCBC0; border-radius: 6px; background: var(--card); }
+.cgrid > .crow-label.corner { align-self: start; padding-top: 4px; }
+.int-cell.wide { flex: 1; min-height: 24px; }
+.oh-row .stepper { border: 1px solid #CFCBC0; border-radius: 6px; padding: 2px 6px; background: var(--card); }
+.oh-row.small .stepper button { padding: 0 7px; border: 0; }
+.chord-menu { top: 52px; }
+.chord-foot { border-top: 0; padding-top: 0; }
+.ccell.open .tex-cell { flex: 1; }
