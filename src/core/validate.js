@@ -78,6 +78,8 @@ export function validateSong(song) {
     if (!song.sections[inst.section]) add(`/arrangement/${i}/section`, `no section "${inst.section}"`);
     for (const laneId of Object.keys(inst.leads))
       if (!lanes.has(laneId)) add(`/arrangement/${i}/leads/${laneId}`, `no lane "${laneId}"`);
+    for (const laneId of Object.keys(inst.intensity || {}))
+      if (!lanes.has(laneId)) add(`/arrangement/${i}/intensity/${laneId}`, `no lane "${laneId}"`);
     for (const laneId of Object.keys(inst.activity || {}))
       if (!lanes.has(laneId)) add(`/arrangement/${i}/activity/${laneId}`, `no lane "${laneId}"`);
   });

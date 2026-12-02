@@ -2,7 +2,7 @@
 // Growing a list means bumping RAILS_VERSION; old files stay valid.
 
 export const FORMAT_VERSION = 3;
-export const RAILS_VERSION = 7;
+export const RAILS_VERSION = 8;
 export const PPQ = 480;
 
 export const TONICS = {
@@ -68,6 +68,8 @@ export const DENSITY_TABLE = {
 // Loudness and register of a whole arrangement instance. Loudness scales every velocity; a high
 // register plays the pad, comp and arp lanes an octave up. Added in rails version 3.
 export const DYNAMICS = { soft: 0.78, loud: 1.14 };
+// The same two steps for one lane in one instance (`intensity`), on top of the instance's own. Rails version 8.
+export const INTENSITY_STEPS = [null, "loud", "soft"];
 export const REGISTERS = { high: 12 };
 export const REGISTER_ROLES = ["pad", "comp", "arp"];
 

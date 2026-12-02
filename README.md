@@ -54,7 +54,7 @@ Editing a factory pattern first moves it to a new ID inside the song, so a song 
 | Part | Where | Notes |
 | --- | --- | --- |
 | Arrangement logic | `src/editor/arrangeOps.js` | Pure functions: add a section from a template, copy a linked instance, move, bake, remove, and a per-instance description (counts, key lift, tempo change) |
-| Strip and overview | `src/app/Arrangement.jsx` | Click selects, drag moves, Alt-drag copies a linked instance. The overview shows one card per instance with chords, lane activity, and amber chips where key or tempo changes |
+| Strip and overview | `src/app/Arrangement.jsx` | Click selects, drag moves, Alt-drag copies a linked instance. The overview shows one card per instance with chords, lane activity, and amber chips where key or tempo changes | The overview was later replaced by the song view, described further down.
 | Selected instance | `src/app/project.js` | Editor state now carries the selected instance; undo restores it |
 | Transport | `src/app/App.jsx`, `src/audio/engine.js` | "Loop section" loops the selected instance. "Play song" plays from it to the end, and the screen follows the instance that is playing |
 
@@ -330,6 +330,17 @@ The last three ideas taken from *Music by Computers*.
 - **Harmony** (`harmonise` in `src/editor/composeOps.js`; a row in the lead editor). Add harmony writes a second voice with the line's rhythm, a third or a sixth away within the key, as a new pass. "Thirds and sixths below" picks note by note: the interval that is a tone of the chord under it, otherwise the one nearer the voice's last note. The voice keeps to the lane's register, its scale and the section's note pool, and is a little quieter. It works on the selected notes or on all of them, and can be written to this lane or to the other lead lane. A mono lane plays only one of the two voices, and the row says so.
 - **Make four variants** (`src/editor/variantOps.js`; buttons in the arrangement strip's tools). One click puts up to four trial copies of the section after it in the arrangement, each with one thing changed and named for it, such as "Verse (bass on the kick)". The changes come from what the app already does: the kit varied or thinned, the bass thinned or moved onto the kick, a new melody, the melody in thirds and sixths, held chords struck again, a chord lane's rhythm by chance. Only changes that apply to the song are used, and pressing again starts from a different one. Play through them, then **Keep this variant** (it takes the original's place everywhere the original plays, keeps the original's name, and the others go) or **Discard variants**. A trial copy is an ordinary section with a `variant_of` field naming its original.
 - **Section ends: Ring on** (a lane setting in the sound panel, `hold` on the lane; `resolveSong`). A note that reaches the end of a section sounds on into the next one until the lane's next note there, for at most a bar (`RING_MAX`). That gives a last melody note tied over the bar line, or a pedal note under a new section. A lane whose next section starts with a note on the first beat is unchanged, the song's last section still ends where it ends, and the kit never rings. It is worked out at playback, so the stored notes are not changed, and it applies in the bounce and the `.mid` export. Both this and `variant_of` are rails version 7.
+
+## The song view (`src/app/Compose.jsx`)
+
+The app opens on the whole song as a grid, one level above the notes. The view switch at the top reads **Song** and **Patterns**.
+
+- **Sections run across, lanes run down.** Column width follows the bar count. Drag a section head to reorder; Alt-drag copies a linked instance. Add section and Song form are above the grid, next to the song's tempo and key.
+- **Click a section head to open it.** The open head holds the section's name, bars, key shift and tempo shift, its chords, and its actions (Open patterns, Duplicate, Make separate, move, Make four variants, Delete). Click again, or open another, to close it.
+- **Chords are edited in place.** Each chord is a block as wide as it is long. Click one for a dropdown: the seven chords of the key by numeral and name, the borrowed chords, Rest, then extension, sus, inversion, quality, length and Remove. "+ chord" adds the chord that most often comes next; "Use a progression" replaces the section's chords. The pure operations are `setChord`, `removeAt` and `append` in `src/editor/chordOps.js`.
+- **Each cell sets two things for one lane in one section.** The bar is how much the lane plays (click to step silent, sparse, medium, full, as before). The tag beside it is how hard it plays: normal, loud or soft (click the tag, or Shift-click the bar). Intensity is new: `intensity` on the arrangement instance, a map from lane to `soft` or `loud`, multiplied with the section's Loudness at playback (`setIntensity`, `cycleIntensity` in `src/editor/textureOps.js`; rails version 8).
+- **Notes live one level down.** A lane's name, the pattern name in the open column, or Open patterns goes to the Patterns view for that section with the lane selected. The Patterns view is the former Section view, unchanged.
+- The Density, Loudness and Register rows and the generators (Build, Scatter, Contrast, Linked, Hold, break, return) moved here from the old Overview, which this view replaces.
 
 ## Deploy
 

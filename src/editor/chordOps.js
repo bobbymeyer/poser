@@ -78,6 +78,20 @@ export function moveBoundary(chords, len, i, tick) {
   return { chords: next, sticky: edge - c.start };
 }
 
+/** Change which chord block `i` is, keeping its place, length and options. A rest drops the options. */
+export function setChord(chords, i, id) {
+  if (!chords[i] || chords[i].chord === id) return chords;
+  const next = [...chords];
+  next[i] = id === "rest" ? { start: chords[i].start, len: chords[i].len, chord: id } : { ...chords[i], chord: id };
+  return next;
+}
+
+/** Remove block `i`; its neighbour grows to fill the space. */
+export const removeAt = (chords, i) => remove(chords, i + 1).chords;
+
+/** Add a chord after the last one, `sticky` ticks long or as much as is left. Unchanged when the section is full. */
+export const append = (chords, len, id, sticky) => enter(chords, len, visibleCount(chords, len), id, sticky).chords;
+
 /** Set or clear options on block `i`. Falsy values remove the field. */
 export function setOptions(chords, i, patch) {
   if (!chords[i]) return chords;
