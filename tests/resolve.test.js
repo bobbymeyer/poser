@@ -204,7 +204,7 @@ describe("migration", () => {
     expect(v1.format_version).toBe(1);
     const res = loadSong(v1);
     expect(res).toMatchObject({ ok: true, migratedFrom: 1, readOnly: false, errors: [] });
-    expect(res.song.format_version).toBe(3);
+    expect(res.song.format_version).toBe(4);
     expect(res.song.sections.s_verse.chords.map((c) => c.chord)).toEqual(["VI", "IV", "I", "V"]);
     expect(res.song.sections.s_chorus.chords[3]).toEqual({ start: 11520, len: 3840, chord: "IV", ext: 7 });
     expect(v1.sections.s_verse.chords[0].chord).toBe("vi"); // the input is not touched
@@ -235,8 +235,8 @@ describe("migration", () => {
   });
   it("refuses files from a newer build and things that are not songs", () => {
     const s = load();
-    s.format_version = 4;
-    expect(loadSong(s).errors[0]).toMatchObject({ path: "/format_version", message: "file format 4 is newer than this app (3)" });
+    s.format_version = 5;
+    expect(loadSong(s).errors[0]).toMatchObject({ path: "/format_version", message: "file format 5 is newer than this app (4)" });
     expect(loadSong({ format: "song" }).ok).toBe(false);
     expect(loadSong("nope").ok).toBe(false);
   });

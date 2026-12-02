@@ -6,6 +6,7 @@
 // plays how much, and how loud, in each section). It is meant as a strong start to take into a
 // DAW, so the "another one" functions below swap whole parts rather than edit notes.
 
+import { adoptProgression, setOwnChords, setProgression, follows } from "./progressionOps.js";
 import { METERS, MODES, FORMAT_VERSION, RAILS_VERSION } from "../core/rails.js";
 import { keyed } from "../core/theory.js";
 import { FACTORY, FACTORY_BY_ID } from "../factory/patterns.js";
@@ -247,6 +248,8 @@ export function generateSong({ style = "pop", tonic = "C", mode = "ionian", bpm 
     settings: { minor_dominant: true, master_volume: 100 },
     soundfonts: [FACTORY_SOUNDFONT], lanes, patterns, sections, arrangement,
   };
+  // The verse's chords are the song's progression; the sections built from it follow it.
+  song = adoptProgression(song, ids.get(order[0]));
   for (const sid of Object.keys(sections)) song = withMelody(song, sid, Math.floor(rand() * 2 ** 32));
   return shaped(song);
 }
@@ -262,8 +265,20 @@ export function rerollChords(song, sectionId, seed) {
   let chords = stored.chords;
   for (let i = 0; i < 8 && chords.map((c) => c.chord).join() === now.join(); i++)
     chords = chordsFor(kind, mode, stored.bars, rand, { sevenths: had7 }, kind === "intro" ? null : now.slice(0, 4));
-  const next = { ...song, sections: { ...song.sections, [sectionId]: { ...stored, chords } } };
+  const next = setOwnChords(song, sectionId, chords);
   return touch(withMelody(next, sectionId, Math.floor(rand() * 2 ** 32)));
+}
+
+/** A new progression for the song, and new melodies in the sections that follow it. */
+export function rerollProgression(song, seed) {
+  const rand = rng(seed), old = song.progression, now = (old?.chords ?? []).map((c) => c.chord);
+  const bars = old?.bars ?? 8, had7 = (old?.chords ?? []).some((c) => c.ext === 7);
+  let chords = old?.chords ?? [];
+  for (let i = 0; i < 8 && chords.map((c) => c.chord).join() === now.join(); i++)
+    chords = chordsFor("verse", song.mode, bars, rand, { sevenths: had7 }, now.slice(0, 4));
+  let next = setProgression(song, { bars, chords });
+  for (const sid of Object.keys(next.sections)) if (follows(next, sid)) next = withMelody(next, sid, Math.floor(rand() * 2 ** 32));
+  return touch(next);
 }
 
 /**

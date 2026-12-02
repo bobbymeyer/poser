@@ -113,7 +113,7 @@ describe("moving key and tempo to the song (format 3)", () => {
   it("the bundled songs are in the new format and valid", () => {
     expect(validateSong(starterProject()).ok).toBe(true);
     expect(validateSong(newProject()).ok).toBe(true);
-    expect(migrate(starterProject()).from).toBe(3);
+    expect(migrate(starterProject()).from).toBe(4);
   });
 });
 

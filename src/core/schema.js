@@ -1,4 +1,4 @@
-// JSON Schema for song files, format_version 2 (older files are migrated before they are checked). Enumerations come straight from the rails.
+// JSON Schema for song files, format_version 4 (older files are migrated before they are checked). Enumerations come straight from the rails.
 
 import { TONICS, MODES, METERS, GRIDS, SWINGS, FEELS, HOLDS, LEAD_SCALES, ACCENTS, ACTIVITY, DENSITY_MAX, POOL_NAMES, POOL_EXPRS, TEMPO_UNITS, BPM_MIN, BPM_MAX, DYNAMICS, REGISTERS, DEGREES, BORROWED, ROLES, MONO_PRIORITIES, SUS } from "./rails.js";
 
@@ -67,6 +67,8 @@ const section = obj({
   variant_of: str,
   transpose: int(-11, 11), mode: { enum: Object.keys(MODES) },
   tempo: obj({ unit: { enum: TEMPO_UNITS }, by: { type: "number", minimum: -90, maximum: 300 } }),
+  // True when the section has chords of its own and does not follow the song's progression.
+  own_chords: { type: "boolean" },
   chords: { type: "array", items: chord },
   clips: mapOf({ type: "array", items: obj({ pattern: str, start: int(0), len: int(1) }) }),
 }, ["name", "bars", "meter", "chords", "clips"]);
@@ -81,6 +83,8 @@ export const songSchema = obj({
   format: { const: "song" }, format_version: int(1), rails_version: int(1),
   id: str, title: { type: "string" }, created_at: str, updated_at: str,
   tonic: { enum: Object.keys(TONICS) }, mode: { enum: Object.keys(MODES) }, bpm: { type: "number", minimum: BPM_MIN, maximum: BPM_MAX },
+  // The song's chord progression: `bars` of 4/4. A section without `own_chords` holds it laid out over its length.
+  progression: obj({ bars: int(1, 16), chords: { type: "array", items: chord } }, ["bars", "chords"]),
   pools: obj(Object.fromEntries(POOL_NAMES.map((n) => [n, degreeSet])), []),
   settings: obj({ minor_dominant: { type: "boolean" }, master_volume: midi7 }),
   soundfonts: { type: "array", items: obj({ hash: str, name: { type: "string" } }) },
