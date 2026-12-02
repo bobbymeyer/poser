@@ -197,6 +197,37 @@ export function leadDegrees(mode, leadScale) {
   return MODES[mode][2] === 4 ? [1, 2, 3, 5, 6] : [1, 3, 4, 5, 7];
 }
 
+/**
+ * The scale degrees a section's note pool allows: the song's pools combined the way the section
+ * asks. Null when the song has no pools or the section uses none; an empty list when the
+ * combination leaves nothing. A pool the song does not have counts as empty.
+ */
+export function poolDegrees(song, section) {
+  if (!song.pools || !section.pool) return null;
+  const all = [1, 2, 3, 4, 5, 6, 7], set = (n) => new Set(song.pools[n] || []);
+  const A = set("A"), B = set("B"), C = set("C");
+  const test = {
+    A: (d) => A.has(d), B: (d) => B.has(d), C: (d) => C.has(d),
+    "A&B": (d) => A.has(d) && B.has(d), "A|B": (d) => A.has(d) || B.has(d),
+    "A-B": (d) => A.has(d) && !B.has(d), "B-A": (d) => B.has(d) && !A.has(d), "A^B": (d) => A.has(d) !== B.has(d),
+    "!A": (d) => !A.has(d), "!B": (d) => !B.has(d),
+    F: (d) => { const n = A.has(d) + B.has(d) + C.has(d); return n === 1 || n === 3; },
+  }[section.pool];
+  return test ? all.filter(test) : null;
+}
+
+/**
+ * The degrees a lead lane plays in a section: the lane's scale (all seven or the pentatonic)
+ * narrowed by the section's note pool. Where the two share nothing the pool wins; an empty pool
+ * is ignored.
+ */
+export function playDegrees(song, section, lane) {
+  const mode = section.mode ?? song.mode, scale = leadDegrees(mode, lane.lead_scale), pool = poolDegrees(song, section);
+  if (!pool?.length) return scale;
+  const both = scale.filter((d) => pool.includes(d));
+  return both.length ? both : pool;
+}
+
 const TONIC_NAMES = Object.keys(TONICS);
 
 /**

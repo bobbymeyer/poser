@@ -2,7 +2,7 @@
 // The take is handed over once per loop pass, so one pass is one undo step.
 
 import { engine } from "../audio/engine.js";
-import { resolveChords, laneVoicings, tonePitch, leadPitch, leadDegrees, scaleNames, DRUM_VELOCITY } from "../core/index.js";
+import { resolveChords, laneVoicings, tonePitch, leadPitch, playDegrees, scaleNames, DRUM_VELOCITY } from "../core/index.js";
 import { keyMap, leadKey, pitchToLead, emptyTake, takeIsEmpty } from "../editor/liveOps.js";
 import { PAD_NAMES } from "../factory/patterns.js";
 
@@ -21,7 +21,7 @@ export function liveKey(song, section, lane, index, at) {
     return { kind: "drum", pad: index + 1, pitch: lane.pads[index], label: SHORT_PAD[index] ?? PAD_NAMES[index], sub: `pad ${index + 1}` };
   }
   if (lane.role === "lead") {
-    const note = leadKey(index, { ...at, degrees: leadDegrees(section.mode, lane.lead_scale) });
+    const note = leadKey(index, { ...at, degrees: playDegrees(song, section, lane) });
     const pitch = leadPitch(note, section, lane.register);
     return { kind: "lead", note, pitch, label: pitchName(pitch), sub: `degree ${note.deg}${note.acc ? "♯" : ""}` };
   }

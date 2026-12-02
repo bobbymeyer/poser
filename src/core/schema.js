@@ -1,6 +1,6 @@
 // JSON Schema for song files, format_version 2 (older files are migrated before they are checked). Enumerations come straight from the rails.
 
-import { TONICS, MODES, METERS, GRIDS, SWINGS, FEELS, LEAD_SCALES, ACTIVITY, DENSITY_MAX, TEMPO_UNITS, BPM_MIN, BPM_MAX, DYNAMICS, REGISTERS, DEGREES, BORROWED, ROLES, MONO_PRIORITIES, SUS } from "./rails.js";
+import { TONICS, MODES, METERS, GRIDS, SWINGS, FEELS, LEAD_SCALES, ACTIVITY, DENSITY_MAX, POOL_NAMES, POOL_EXPRS, TEMPO_UNITS, BPM_MIN, BPM_MAX, DYNAMICS, REGISTERS, DEGREES, BORROWED, ROLES, MONO_PRIORITIES, SUS } from "./rails.js";
 
 const int = (minimum, maximum) => ({ type: "integer", minimum, ...(maximum === undefined ? {} : { maximum }) });
 const str = { type: "string", minLength: 1 };
@@ -62,6 +62,7 @@ const section = obj({
   name: { type: "string" }, bars: int(1),
   meter: { enum: Object.keys(METERS) }, ramp_to_next: { type: "boolean" },
   // Changes to the song's key and tempo; all optional.
+  pool: { enum: POOL_EXPRS },
   transpose: int(-11, 11), mode: { enum: Object.keys(MODES) },
   tempo: obj({ unit: { enum: TEMPO_UNITS }, by: { type: "number", minimum: -90, maximum: 300 } }),
   chords: { type: "array", items: chord },
@@ -72,10 +73,13 @@ const leadNote = obj({
   start: int(0), len: int(1), deg: int(1, 7), acc: int(-1, 1), oct: int(-4, 4), vel: int(1, 127), pass: int(0),
 });
 
+const degreeSet = { type: "array", items: int(1, 7), uniqueItems: true, minItems: 1 };
+
 export const songSchema = obj({
   format: { const: "song" }, format_version: int(1), rails_version: int(1),
   id: str, title: { type: "string" }, created_at: str, updated_at: str,
   tonic: { enum: Object.keys(TONICS) }, mode: { enum: Object.keys(MODES) }, bpm: { type: "number", minimum: BPM_MIN, maximum: BPM_MAX },
+  pools: obj(Object.fromEntries(POOL_NAMES.map((n) => [n, degreeSet])), []),
   settings: obj({ minor_dominant: { type: "boolean" }, master_volume: midi7 }),
   soundfonts: { type: "array", items: obj({ hash: str, name: { type: "string" } }) },
   lanes: { type: "array", items: lane },
@@ -86,4 +90,4 @@ export const songSchema = obj({
     density: int(0, DENSITY_MAX), activity: mapOf({ enum: ACTIVITY }),
     dynamics: { enum: Object.keys(DYNAMICS) }, register: { enum: Object.keys(REGISTERS) },
   }, ["id", "section", "leads"]) },
-});
+}, ["format", "format_version", "rails_version", "id", "title", "created_at", "updated_at", "tonic", "mode", "bpm", "settings", "soundfonts", "lanes", "patterns", "sections", "arrangement"]);

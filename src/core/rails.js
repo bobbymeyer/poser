@@ -2,7 +2,7 @@
 // Growing a list means bumping RAILS_VERSION; old files stay valid.
 
 export const FORMAT_VERSION = 3;
-export const RAILS_VERSION = 3;
+export const RAILS_VERSION = 4;
 export const PPQ = 480;
 
 export const TONICS = {
@@ -61,6 +61,12 @@ export const REGISTER_ROLES = ["pad", "comp", "arp"];
 // How a section may move the song's tempo: by a number of BPM or by a percentage.
 export const TEMPO_UNITS = ["bpm", "percent"];
 export const BPM_MIN = 20, BPM_MAX = 300;
+
+// Note pools: up to three named sets of scale degrees per song, and the ways a section may
+// combine them. `!` is "the scale's other degrees"; `F` is "in exactly one pool or in all three"
+// (the target set of Xenakis's Herma). Added in rails version 4.
+export const POOL_NAMES = ["A", "B", "C"];
+export const POOL_EXPRS = ["A", "B", "C", "A&B", "A|B", "A-B", "B-A", "A^B", "!A", "!B", "F"];
 
 export const DRUM_VELOCITY = { g: 45, n: 96, a: 120 };
 

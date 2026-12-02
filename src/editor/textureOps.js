@@ -4,7 +4,7 @@
 
 import { ACTIVITY, DENSITY_MAX, DENSITY_TABLE, DYNAMICS, REGISTERS } from "../core/rails.js";
 import { laneLevel } from "../core/resolve.js";
-import { rng } from "./composeOps.js";
+import { rng, bend } from "./composeOps.js";
 
 const touch = (song, arrangement) => ({ ...song, arrangement, rails_version: Math.max(song.rails_version, 3), updated_at: new Date().toISOString() });
 const strip = ({ density, activity, ...inst }) => inst;
@@ -56,7 +56,7 @@ export function cycleActivity(song, index, laneId) {
  * law, `6 * (1 - sqrt(1 - y))`). A section that comes back starts from its last level and stays
  * or grows by one. Cells set by hand are dropped.
  */
-export function buildDensities(song, seed) {
+export function buildDensities(song, seed, chance = 0.5) {
   const rand = rng(seed), seen = new Map();
   let prev = 1 + Math.floor(rand() * 3);
   const arrangement = song.arrangement.map((inst, i) => {
@@ -67,7 +67,10 @@ export function buildDensities(song, seed) {
       // Never stand still between different sections; redraw a step that leaves the range.
       level = prev;
       for (let tries = 0; tries < 8 && level === prev; tries++) {
-        const size = Math.max(1, Math.round(DENSITY_MAX * (1 - Math.sqrt(1 - rand()))));
+        const y = rand();
+        // Towards 0 the step is always one; towards 1 any size is as likely as another.
+        const size = Math.max(1, Math.round(chance < 0.5 ? 1 + (DENSITY_MAX * (1 - Math.sqrt(1 - y)) - 1) * chance * 2
+          : DENSITY_MAX * ((1 - Math.sqrt(1 - y)) + (y - (1 - Math.sqrt(1 - y))) * (chance - 0.5) * 2)));
         const to = prev + (rand() < 0.5 ? -size : size);
         if (to >= 0 && to <= DENSITY_MAX) level = to;
       }
@@ -92,11 +95,16 @@ const poisson = (rand, mean) => {
  * default mean most cells are quiet and a few are dense. Lead lanes are left as they are, and
  * no instance is left with every lane silent.
  */
-export function scatterActivity(song, seed, mean = 1.2) {
+export function scatterActivity(song, seed, mean = 1.2, chance = 0.5) {
   const rand = rng(seed), lanes = song.lanes.filter((l) => l.role !== "lead");
   if (!lanes.length) return song;
   const arrangement = song.arrangement.map((inst) => {
-    const drawn = lanes.map(() => Math.min(3, poisson(rand, mean)));
+    // Towards 0 more and more cells take the average level; towards 1 every level is as likely as another.
+    const drawn = lanes.map(() => {
+      const k = Math.min(3, poisson(rand, mean));
+      if (chance < 0.5) return rand() < 1 - chance * 2 ? Math.min(3, Math.round(mean)) : k;
+      return chance > 0.5 && rand() < (chance - 0.5) * 2 ? Math.floor(rand() * 4) : k;
+    });
     if (drawn.every((k) => k === 0)) drawn[Math.floor(rand() * lanes.length)] = 1;
     const bare = strip(inst), activity = {};
     for (const lane of song.lanes) {
@@ -142,7 +150,7 @@ export function chainOdds([f, g, d]) {
     mean(f ? STICKY : SWAP, g ? STICKY : SWAP, d),
   ];
 }
-const stepChain = (rand, state) => chainOdds(state).map((p) => (rand() < p ? 1 : 0));
+const stepChain = (rand, state, chance = 0.5) => chainOdds(state).map((p) => (rand() < bend(p, chance) ? 1 : 0));
 const dress = (inst, [f, g, d]) => {
   const next = { ...bare(inst), dynamics: g ? "loud" : "soft", density: d ? THICK : THIN };
   if (f) next.register = "high";
@@ -153,12 +161,12 @@ const dress = (inst, [f, g, d]) => {
  * Register, loudness and density for every instance, each drawn from the instance before by the
  * linked rules above. A section that comes back takes the states it had.
  */
-export function chainTexture(song, seed) {
+export function chainTexture(song, seed, chance = 0.5) {
   const rand = rng(seed), seen = new Map();
   let state = [0, 0, 0].map(() => (rand() < 0.5 ? 1 : 0));
   const arrangement = song.arrangement.map((inst, i) => {
     if (seen.has(inst.section)) state = seen.get(inst.section);
-    else if (i) state = stepChain(rand, state);
+    else if (i) state = stepChain(rand, state, chance);
     seen.set(inst.section, state);
     return dress(inst, state);
   });
@@ -176,7 +184,7 @@ export function arcPlan(count) {
   const hold = count >= 7 ? 2 : 1, run = Math.max(1, Math.round((count - hold - 1) / 2));
   return Array.from({ length: count }, (_, i) => (i < run ? "run" : i < run + hold ? "hold" : i === run + hold ? "break" : "return"));
 }
-export function arcTexture(song, seed) {
+export function arcTexture(song, seed, chance = 0.5) {
   const rand = rng(seed), plan = arcPlan(song.arrangement.length);
   let state = [0, 0, 0].map(() => (rand() < 0.5 ? 1 : 0)), held = null;
   const arrangement = song.arrangement.map((inst, i) => {
@@ -184,9 +192,9 @@ export function arcTexture(song, seed) {
     else if (plan[i] === "break") {
       // A draw from the held texture's own odds, redrawn until it lands somewhere else.
       let next = held;
-      for (let tries = 0; tries < 8 && next.join() === held.join(); tries++) next = stepChain(rand, held);
+      for (let tries = 0; tries < 8 && next.join() === held.join(); tries++) next = stepChain(rand, held, chance);
       state = next.join() === held.join() ? [1 - held[0], held[1], held[2]] : next;
-    } else if (i) state = stepChain(rand, state);
+    } else if (i) state = stepChain(rand, state, chance);
     return dress(inst, state);
   });
   return touch(song, arrangement);
@@ -210,7 +218,9 @@ const GROUPS = { kit: 0, bass: 0, pad: 1, comp: 1, arp: 1 };
  * from the contrast table. A section that comes back resumes the pairing it had, and two
  * different sections in a row never get the same pairing. Lead lanes are left as they are.
  */
-export function contrastTexture(song, seed) {
+export function contrastTexture(song, seed, chance = 0.5) {
+  // Towards 0 the best-scoring pairings crowd out the rest; towards 1 every pairing is as likely as another.
+  const power = chance <= 0.5 ? 1 + (0.5 - chance) * 40 : (1 - chance) * 2, weight = (p) => p.score ** power;
   const rand = rng(seed), seen = new Map();
   const pairs = CONTRAST.flatMap((row, x) => row.map((score, y) => ({ x, y, score }))).filter((p) => p.score > 0);
   let prev = null;
@@ -218,8 +228,8 @@ export function contrastTexture(song, seed) {
     let pair = seen.get(inst.section);
     if (!pair) {
       const pool = pairs.filter((p) => p !== prev);
-      let at = rand() * pool.reduce((sum, p) => sum + p.score, 0);
-      pair = pool.find((p) => (at -= p.score) < 0) ?? pool.at(-1);
+      let at = rand() * pool.reduce((sum, p) => sum + weight(p), 0);
+      pair = pool.find((p) => (at -= weight(p)) < 0) ?? pool.at(-1);
       seen.set(inst.section, pair);
     }
     prev = pair;

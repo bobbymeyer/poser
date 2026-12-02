@@ -6,7 +6,7 @@
 // comes back (a a' b a'), because a melody needs repetition before it needs variety.
 
 import { TONICS, MODES, METERS } from "../core/rails.js";
-import { pitchAtOrAbove, leadDegrees, keyed } from "../core/theory.js";
+import { pitchAtOrAbove, leadDegrees, playDegrees, keyed } from "../core/theory.js";
 import { resolveChords } from "../core/resolve.js";
 
 const mod = (n, m) => ((n % m) + m) % m;
@@ -20,6 +20,17 @@ export const DENSITIES = {
 };
 
 /** A seeded random number generator (mulberry32): `next()` gives a number from 0 up to 1. */
+/**
+ * Bend a probability by a "chance" setting from 0 to 1. At 0.5 it is left as it is; towards 0 it
+ * moves to whichever of 0 and 1 is nearer (the likelier thing always happens); towards 1 it
+ * moves to an even coin flip.
+ */
+export function bend(p, chance = 0.5) {
+  const c = Math.max(0, Math.min(1, chance));
+  if (c < 0.5) { const sure = p >= 0.5 ? 1 : 0; return sure + (p - sure) * c * 2; }
+  return p + (0.5 - p) * (c - 0.5) * 2;
+}
+
 export function rng(seed) {
   let a = seed >>> 0;
   return () => {
@@ -58,8 +69,9 @@ function context(song, stored, lane) {
     start, end,
     degrees: chord && new Set(chord.intervals.map((iv) => scale.indexOf(mod(chord.rootPc + iv - TONICS[section.tonic], 12))).filter((d) => d >= 0)),
   }));
-  // A pentatonic lane keeps to five degrees. `kept` is null when all seven are in use.
-  const kept = lane.lead_scale === "pentatonic" ? new Set(leadDegrees(section.mode, "pentatonic").map((d) => d - 1)) : null;
+  // A pentatonic lane keeps to five degrees, and a section's note pool narrows them further. `kept` is null when all seven are in use.
+  const allowed = playDegrees(song, section, lane);
+  const kept = allowed.length < 7 ? new Set(allowed.map((d) => d - 1)) : null;
   // The degrees a strong note may take at `tick`: the chord's, within the lane's scale. Null means any.
   const degreesAt = (tick) => {
     const c = chords.find((x) => tick >= x.start && tick < x.end), set = c?.degrees?.size ? c.degrees : null;

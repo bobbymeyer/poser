@@ -89,7 +89,7 @@ const COMBINE_LABEL = { minus: "Remove where it plays", and: "Keep only where it
 
 /** One-click variations of the pattern on screen. `children` adds buttons of the editor's own. `kit` adds a pad to work on. */
 function Variations({ edit, linked, children, sources = [], kit = false }) {
-  const [pad, setPad] = useState(1), [mode, setMode] = useState("minus"), [from, setFrom] = useState(""), [density, setDensity] = useState("medium");
+  const [pad, setPad] = useState(1), [mode, setMode] = useState("minus"), [from, setFrom] = useState(""), [density, setDensity] = useState("medium"), [chance, setChance] = useState(50);
   const usable = sources.filter((x) => !(x.own && x.pad === pad));
   const source = usable.find((x) => x.id === from) ?? usable[0];
   const target = kit ? pad : null;
@@ -123,7 +123,10 @@ function Variations({ edit, linked, children, sources = [], kit = false }) {
         <select aria-label="Chance rhythm density" data-testid="chance-density" value={density} onChange={(e) => setDensity(e.target.value)}>
           <option value="sparse">Sparse</option><option value="medium">Medium</option><option value="busy">Busy</option>
         </select>
-        <button data-testid="chance-apply" onClick={() => edit((p) => chanceRhythm(p, newSeed(), density, target))}
+        <label className="chance" title="In the middle, gaps follow the chance law: bursts and rests. To the left they even out until the notes are equally spaced; to the right the bursts get tighter and the rests longer">
+          Even <input type="range" min="0" max="100" step="5" value={chance} data-testid="chance-amount" aria-label="How uneven the chance rhythm is" onChange={(e) => setChance(+e.target.value)} /> Bursts
+        </label>
+        <button data-testid="chance-apply" onClick={() => edit((p) => chanceRhythm(p, newSeed(), density, target, chance / 100))}
           title={`Rewrites ${kit ? "this pad's hits" : "where the notes fall"} by chance: short gaps are common and long ones rare, so notes come in bursts with rests between. ${kit ? "" : "The pattern keeps what it plays, in order; each note lasts one step. "}Press again for another`}>Chance rhythm</button>
       </div>
     </>
