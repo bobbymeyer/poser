@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { FACTORY_SOUNDFONT, ROLE_DEFAULTS } from "../editor/template.js";
-import { useSoundFont, useMidiOut, setLaneSettings, setFeel, setAccent, removeLane, bounceSkips } from "../editor/laneOps.js";
+import { useSoundFont, useMidiOut, setLaneSettings, setFeel, setAccent, setHold, removeLane, bounceSkips } from "../editor/laneOps.js";
 import { listSoundFonts } from "../storage/db.js";
 import { engine } from "../audio/engine.js";
 import { bounceWav } from "../audio/bounce.js";
@@ -145,6 +145,14 @@ export function SoundPanel({ song, lane, onSong }) {
             <option value="live">Live</option>
           </select>
         </label>
+        {!kit && (
+          <label title="What happens to a note that reaches the end of a section. Cut stops it there. Ring on lets it sound into the next section until this lane's next note, for up to a bar: a last melody note tied over the bar line, or a pedal note under a new section. Worked out at playback; the notes themselves are not changed">Section ends
+            <select aria-label="Section ends" data-testid="hold" value={lane.hold ?? "cut"} onChange={(e) => onSong(setHold(song, lane.id, e.target.value))}>
+              <option value="cut">Cut</option>
+              <option value="ring">Ring on</option>
+            </select>
+          </label>
+        )}
         {!kit && lane.mono && (
           <label>Voices
             <select aria-label="Voices" value={lane.mono.on ? lane.mono.priority : "poly"}

@@ -1,7 +1,7 @@
 // Resolver: a song document in, a flat list of timed notes out.
 // Everything derived (pitches, swing, mono suppression, tempo map) is computed here and never stored.
 
-import { PPQ, METERS, GRIDS, SWINGS, FEELS, SLIP, DRUM_VELOCITY, DENSITY_TABLE, ACCENTS, DYNAMICS, REGISTERS, REGISTER_ROLES } from "./rails.js";
+import { PPQ, METERS, GRIDS, SWINGS, FEELS, SLIP, RING_MAX, DRUM_VELOCITY, DENSITY_TABLE, ACCENTS, DYNAMICS, REGISTERS, REGISTER_ROLES } from "./rails.js";
 import { keyed, resolveChord, bassVoicing, nearestVoicing, tonePitch, leadPitch, swingTick } from "./theory.js";
 
 // Repeatable "randomness" for a lane's feel: a number from -1 to 1, likeliest near 0 (the sum of
@@ -125,6 +125,19 @@ export function resolveSong(song) {
     tick += len;
   });
 
+  // A lane set to ring lets a note that reaches a section's end sound on into the next section:
+  // until the lane's next note there, and for no more than RING_MAX ticks. The song's last
+  // section still ends where it ends.
+  for (const n of notes) {
+    if (!n.toEnd) continue;
+    delete n.toEnd;
+    const next = instances[n.instance + 1];
+    if (!next) continue;
+    let until = Math.min(next.tick + RING_MAX, next.tick + next.len);
+    for (const m of notes) if (m.lane === n.lane && m.instance === n.instance + 1 && m.tick < until) until = m.tick;
+    if (until > n.tick + n.len) n.len = until - n.tick;
+  }
+
   // Mono is a playback filter applied across the whole timeline, per lane.
   let out = [];
   for (const lane of song.lanes) {
@@ -212,7 +225,7 @@ export function resolveSection(song, stored, leads = {}, lanes = new Map(song.la
 
     const voicings = lane.role === "kit" ? null : laneVoicings(chords, lane);
     const up = REGISTER_ROLES.includes(lane.role) ? lift : 0;
-    const accent = accentOf(lane, section.meter);
+    const accent = accentOf(lane, section.meter), ring = lane.hold === "ring" && lane.role !== "kit";
     const raised = (pitch) => (pitch + up <= 120 ? pitch + up : pitch);
 
     for (const clip of clips) {
@@ -224,7 +237,7 @@ export function resolveSection(song, stored, leads = {}, lanes = new Map(song.la
       const warp = swung && pattern.grid !== "1/16t" ? (t) => swingTick(t, swingUnit, ratio) : (t) => t;
       const push = (start, end, pitch, vel, extra) => {
         const a = warp(start), b = warp(end);
-        laneNotes.push({ lane: laneId, tick: a, len: Math.max(1, b - a), pitch, vel: accent ? scaled(vel, accent(start)) : vel, ...extra });
+        laneNotes.push({ lane: laneId, tick: a, len: Math.max(1, b - a), pitch, vel: accent ? scaled(vel, accent(start)) : vel, ...extra, ...(ring && end >= sectionLen ? { toEnd: true } : {}) });
       };
       // "bar" patterns stay locked to the section's bar lines; "free" ones start with the clip.
       const origin = pattern.loop === "free" ? clip.start : Math.floor(clip.start / patLen) * patLen;
@@ -275,6 +288,7 @@ export function resolveSection(song, stored, leads = {}, lanes = new Map(song.la
       leadNotes.push({
         lane: laneId, tick: n.start, len: Math.max(1, Math.min(n.len, sectionLen - n.start)),
         pitch: leadPitch(n, section, lane.register), vel: accent ? scaled(n.vel, accent(n.start)) : n.vel, pass: n.pass, from: n.start,
+        ...(lane.hold === "ring" && n.start + n.len >= sectionLen ? { toEnd: true } : {}),
       });
     }
     for (const n of applyFeel(leadNotes, lane, sectionLen)) out(n);

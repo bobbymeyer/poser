@@ -7,7 +7,7 @@ import {
   moveOp, stretchOp, reverseOp, restrikeOp, quantizeOp, velocityOp, shapeOp, deleteOp, copyLead, pasteOp, invertOp, scaleTimeOp,
 } from "../editor/liveOps.js";
 import { ticksIn } from "../editor/patternOps.js";
-import { DENSITIES, LEAPS, suggestMelody, developMotif, motifSpan, addPassOp, fillFromOp } from "../editor/composeOps.js";
+import { DENSITIES, LEAPS, HARMONIES, harmonise, suggestMelody, developMotif, motifSpan, addPassOp, fillFromOp } from "../editor/composeOps.js";
 import { engine } from "../audio/engine.js";
 
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
@@ -28,6 +28,8 @@ let clipboard = [];
  * whether they were recorded or not.
  * `sounding` is the lane's resolved (post-mono) notes, used to show which notes are suppressed.
  */
+const HARMONY_LABEL = { mixed_below: "Thirds and sixths below", third_below: "Thirds below", sixth_below: "Sixths below", third_above: "Thirds above", sixth_above: "Sixths above" };
+
 export default function LeadView({ song, inst, lane, section, sounding, liveNotes, recording, muted, onMute, quant, setQuant, lead, onSong }) {
   const [picked, setPicked] = useState([]);      // indices of the selected notes
   const [draft, setDraft] = useState(null);      // { list } a preview, { fresh } a note being drawn, or { box } a marquee
@@ -38,6 +40,7 @@ export default function LeadView({ song, inst, lane, section, sounding, liveNote
   const [density, setDensity] = useState("medium"); // how busy a suggested melody is
   const [leap, setLeap] = useState("fifth"); // the widest leap a suggested melody may take
   const [strike, setStrike] = useState("pulse"), [strikeEvery, setStrikeEvery] = useState(480);
+  const [harmony, setHarmony] = useState("mixed_below"), [harmonyLane, setHarmonyLane] = useState("");
   const [written, setWritten] = useState(null);  // the last thing written for the user: { pass } a melody, or { motif } a development
   const head = useRef(null), grid = useRef(null), card = useRef(null), hover = useRef(null);
 
@@ -46,6 +49,8 @@ export default function LeadView({ song, inst, lane, section, sounding, liveNote
   const now = useRef(null);
   now.current = { song, inst, notes }; // a recorded pass can land mid-drag; commits must use the latest song
   const sel = picked.filter((i) => i < notes.length);
+  const otherLeads = song.lanes.filter((l) => l.role === "lead" && l.id !== lane.id);
+  const harmonyTo = otherLeads.find((l) => l.id === harmonyLane) ?? lane;
   const minHeld = ticksIn(2, section.bpm), heldCount = notes.filter((n) => n.len >= minHeld).length;
   const canStrike = sel.length ? sel.some((i) => notes[i].len >= 2 * strikeEvery) : heldCount > 0;
   const view = draft?.list ?? notes;
@@ -115,6 +120,12 @@ export default function LeadView({ song, inst, lane, section, sounding, liveNote
       setPicked(Array.from({ length: added }, (_, i) => notes.length + i));
     },
     reverse: () => commit(reverseOp(sel)),
+    /** Add a second voice to the selected notes, or to all of them, as a new pass in this lane or the other lead. */
+    harmonise() {
+      const voice = harmonise(song, section, lane, sel.length ? sel.map((i) => notes[i]) : notes, harmony, harmonyTo);
+      if (harmonyTo === lane) commit(addPassOp(voice));
+      else onSong(editLead(now.current.song, now.current.inst, harmonyTo.id, addPassOp(voice)));
+    },
     // Cutting notes changes how many there are, so the selection is cleared.
     restrike() { commit(restrikeOp(sel, sel.length ? 2 * strikeEvery : minHeld, strike, strikeEvery)); setPicked([]); },
     invert: () => commit(invertOp(sel, section, lane.register)),
@@ -373,6 +384,19 @@ export default function LeadView({ song, inst, lane, section, sounding, liveNote
         <button data-testid="lead-held-apply" disabled={!canStrike} onClick={cmd.restrike}
           title="Cuts a held note into repeated notes with a shape to their loudness. With notes selected it works on those; with none it works on every note held longer than about 2 seconds at this tempo">Strike again</button>
         <span className="hint" data-testid="lead-held-count">{sel.length ? "Works on the selected notes that are long enough to cut." : heldCount ? `${heldCount} ${heldCount === 1 ? "note is" : "notes are"} held longer than 2 seconds at ${Math.round(section.bpm)} BPM.` : "No note here is held longer than 2 seconds."}</span>
+      </div>
+      <div className="lead-tools" data-testid="lead-harmony">
+        <span className="count">Harmony</span>
+        <select aria-label="Where the second voice sits" data-testid="harmony-how" value={harmony} onChange={(e) => setHarmony(e.target.value)}>
+          {Object.keys(HARMONIES).map((k) => <option key={k} value={k}>{HARMONY_LABEL[k]}</option>)}
+        </select>
+        <select aria-label="The lane the second voice is written to" data-testid="harmony-lane" value={harmonyTo.id} onChange={(e) => setHarmonyLane(e.target.value)}>
+          <option value={lane.id}>in this lane</option>
+          {otherLeads.map((l) => <option key={l.id} value={l.id}>in {l.name}</option>)}
+        </select>
+        <button data-testid="harmony-apply" disabled={!notes.length} onClick={cmd.harmonise}
+          title="Writes a second voice with the same rhythm, a third or a sixth away within the key, as a new pass. Thirds and sixths below picks, note by note, the one that fits the chord. Works on the selected notes, or on all of them">Add harmony</button>
+        <span className="hint">{harmonyTo === lane && lane.mono?.on ? "This lane is mono, so only one of the two voices will sound: set Voices to Poly, or write to another lead lane." : sel.length ? "A second voice for the selected notes." : "A second voice for the whole line, a little quieter."}</span>
       </div>
       <div className="lead-tools write" data-testid="lead-write">
         <span className="count">Write for me</span>

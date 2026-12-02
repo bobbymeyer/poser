@@ -419,3 +419,44 @@ export function fillFromOp(fresh, from) {
     return [...kept, ...fresh.map((n) => ({ ...n, pass }))];
   };
 }
+
+// ---- a second voice under or over a line (Mathews and Rosler's lines sharing one rhythm)
+
+/** The ways `harmonise` can place the second voice, as scale steps from the melody note to choose between. */
+export const HARMONIES = { mixed_below: [-2, -5], third_below: [-2], sixth_below: [-5], third_above: [2], sixth_above: [5] };
+
+/**
+ * A second voice for lead notes: the same rhythm, a third or a sixth away within the scale.
+ * With two intervals to choose from ("mixed_below"), each note takes the one that is a tone of
+ * the chord under it, and otherwise the one nearer the voice's last note, so the voice moves
+ * smoothly. The voice keeps to `target`'s register (moving by octaves) and to its scale and the
+ * section's note pool, and is a little quieter than the line.
+ * @param notes lead notes, as stored
+ * @param target the lead lane the voice is for; the lane the notes are in when left out
+ * @returns lead notes without a pass
+ */
+export function harmonise(song, section, lane, notes, how = "mixed_below", target = lane) {
+  const ctx = context(song, section, target), steps = HARMONIES[how] ?? HARMONIES.mixed_below;
+  // The melody's pitch in the target lane's count of scale steps: the two lanes may sit octaves apart.
+  const from = context(song, section, lane), shift = Math.round((from.pitchOf(0) - ctx.pitchOf(0)) / 12) * 7;
+  let prev = null;
+  return [...notes].sort((a, b) => a.start - b.start).map((n) => {
+    const k = n.oct * 7 + n.deg - 1 + shift, set = ctx.degreesAt(n.start);
+    const options = steps.map((s) => {
+      let to = k + s;
+      // Off the lane's scale or pool: take the next note down (or up, for a voice above) that is on it.
+      for (let i = 0; i < 6 && !inScale(ctx, to); i++) to += s > 0 ? 1 : -1;
+      while (to < ctx.kLo) to += 7;
+      while (to > ctx.kHi) to -= 7;
+      return to;
+    }).filter((to) => mod(to - k, 7) !== 0);
+    if (!options.length) return null;
+    const cost = (to) => (inChord(set, to) ? 0 : 100) + (prev === null ? 0 : Math.abs(to - prev));
+    const to = options.reduce((best, x) => (cost(x) < cost(best) ? x : best));
+    prev = to;
+    return {
+      start: n.start, len: n.len, deg: mod(to, 7) + 1, acc: steps.length === 1 && inScale(ctx, k + steps[0]) ? n.acc || 0 : 0,
+      oct: Math.max(-4, Math.min(4, Math.floor(to / 7))), vel: Math.max(1, Math.round(n.vel * 0.8)),
+    };
+  }).filter(Boolean);
+}

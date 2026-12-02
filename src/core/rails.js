@@ -2,7 +2,7 @@
 // Growing a list means bumping RAILS_VERSION; old files stay valid.
 
 export const FORMAT_VERSION = 3;
-export const RAILS_VERSION = 6;
+export const RAILS_VERSION = 7;
 export const PPQ = 480;
 
 export const TONICS = {
@@ -40,6 +40,11 @@ export const FEELS = {
   drifting: { time: 8, vel: 8, drift: 14 },
   live: { time: 12, vel: 10, drift: 14, slip: 0.04 },
 };
+// What a lane does with a note that reaches the end of a section: `cut` stops it there; `ring`
+// lets it sound on into the next section until the lane's next note, for at most `RING_MAX` ticks.
+// Added in rails version 7.
+export const HOLDS = ["cut", "ring"];
+export const RING_MAX = 1920;
 // A slipped note comes in this many ticks late and this much quieter.
 export const SLIP = { late: 36, vel: 0.8 };
 
