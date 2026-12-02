@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { MODES, METERS, TONICS, scaleNames, leadPitch, leadDegrees } from "../core/index.js";
+import { MODES, METERS, TONICS, POOL_NAMES, scaleNames, leadPitch, leadDegrees, playDegrees, poolDegrees } from "../core/index.js";
 import { setLeadScale } from "../editor/laneOps.js";
+import { DEFAULT_POOLS, POOL_LABELS, usableExprs, togglePoolDegree, setPool, setSectionPool, planPools, clearPools } from "../editor/poolOps.js";
 import {
   deleteLeadPass, editLead, pitchToLead, snapToScale, leadSpan,
   moveOp, stretchOp, reverseOp, quantizeOp, velocityOp, shapeOp, deleteOp, copyLead, pasteOp, invertOp, scaleTimeOp,
@@ -49,7 +50,8 @@ export default function LeadView({ song, inst, lane, section, sounding, liveNote
   const pitchOf = (n) => leadPitch(n, section, lane.register);
   const mine = liveNotes.filter((n) => n.laneId === lane.id);
   const degrees = leadDegrees(section.mode, "pentatonic");
-  const keyDegrees = leadDegrees(section.mode, lane.lead_scale);
+  const keyDegrees = playDegrees(song, section, lane);
+  const sectionId = song.arrangement[inst].section, pools = song.pools || DEFAULT_POOLS, poolNow = poolDegrees(song, section);
 
   // Rows cover the lane's register, stretched to take in any note outside it.
   const all = [...view, ...mine].map(pitchOf);
@@ -309,6 +311,29 @@ export default function LeadView({ song, inst, lane, section, sounding, liveNote
           <input type="range" aria-label="Velocity" min="1" max="127" value={avgVel} disabled={!sel.length} onChange={(e) => cmd.velocity(+e.target.value)} />
           <span className="mono">{sel.length ? avgVel : ""}</span>
         </label>
+      </div>
+      <div className="lead-tools pools" data-testid="pools">
+        <span className="hint">Note pools</span>
+        {POOL_NAMES.filter((n) => pools[n] || n !== "C").map((name) => (
+          <span key={name} className="pool" role="group" aria-label={`Pool ${name}`}>
+            <b>{name}</b>
+            {[1, 2, 3, 4, 5, 6, 7].map((d) => (
+              <button key={d} data-testid={`pool-${name}-${d}`} className={(pools[name] || []).includes(d) ? "on" : ""} title={`${names[d - 1]} (degree ${d})`}
+                onClick={() => onSong(togglePoolDegree(song, name, d))}>{d}</button>
+            ))}
+          </span>
+        ))}
+        {!pools.C && <button onClick={() => onSong(setPool(song, "C", [2, 4, 6]))} title="Add a third pool">+ C</button>}
+        <span className="hint">This section</span>
+        <select aria-label="Notes this section uses" data-testid="pool-expr" value={section.pool ?? ""} onChange={(e) => onSong(setSectionPool(song, sectionId, e.target.value || null))}
+          title="Limits the lead keys and suggested and developed melodies in this section to these scale degrees. Notes already written are not changed">
+          <option value="">all notes</option>
+          {[...new Set([...usableExprs(song), ...(section.pool ? [section.pool] : [])])].map((e) => <option key={e} value={e}>{POOL_LABELS[e]}</option>)}
+        </select>
+        {section.pool && <span className="mono" data-testid="pool-now">{poolNow?.length ? poolNow.map((d) => names[d - 1]).join(" ") : "nothing left: all notes are used"}</span>}
+        <button data-testid="pool-plan" onClick={() => onSong(planPools(song, Math.floor(Math.random() * 2 ** 32)))}
+          title="Gives every section a combination: the plain pools first, in the order the song plays its sections, then things made from them, so the listener hears the pools before their combinations. Press again for another">Plan song</button>
+        <button disabled={!song.pools && !section.pool} onClick={() => onSong(clearPools(song))} title="Remove the pools from the song">Clear</button>
       </div>
       <div className={`lead-tools shape${sel.length < 2 ? " off" : ""}`} data-testid="lead-shape">
         <span className="count">Shape velocity</span>

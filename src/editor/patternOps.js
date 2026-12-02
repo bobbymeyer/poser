@@ -403,10 +403,17 @@ export const CHANCE_RATES = { sparse: 0.6, medium: 1.2, busy: 2.2 };
  * only. A pitched pattern keeps what it plays, in order, and only the places change; each note
  * lasts one step. There is always at least one note.
  */
-export function chanceRhythm(pattern, seed, density = "medium", pad = null) {
+export function chanceRhythm(pattern, seed, density = "medium", pad = null, chance = 0.5) {
   const rand = rng(seed), n = stepCount(pattern), rate = (CHANCE_RATES[density] ?? CHANCE_RATES.medium) * (GRIDS[pattern.grid] / 480);
   const at = [];
-  for (let t = -Math.log(1 - rand()) / rate; t < n; t += -Math.log(1 - rand()) / rate) if (at.at(-1) !== Math.floor(t)) at.push(Math.floor(t));
+  // `chance` 0.5 is the exponential law. Towards 0 the gaps even out until the notes are equally
+  // spaced; towards 1 short gaps get shorter and long ones longer, with the same average.
+  const c = Math.max(0, Math.min(1, chance));
+  const gap = () => {
+    const e = -Math.log(1 - rand());
+    return (c <= 0.5 ? 1 + (e - 1) * c * 2 : e + ((e * e) / 2 - e) * (c - 0.5) * 2) / rate;
+  };
+  for (let t = c === 0 ? 0 : gap(); t < n; t += gap()) if (at.at(-1) !== Math.floor(t)) at.push(Math.floor(t));
   if (!at.length) at.push(0);
   if (pattern.kind === "drum") {
     const hits = [...pattern.hits.filter((h) => h.pad !== pad), ...at.map((step) => ({ step, pad, lv: "n" }))];

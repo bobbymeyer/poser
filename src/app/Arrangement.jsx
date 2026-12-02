@@ -112,21 +112,25 @@ export function ArrangementStrip({ infos, active, playing, ops, library, formLib
 function TextureGrid({ song, infos, active, ops }) {
   const rows = textureGrid(song);
   const used = hasTexture(song);
+  const [chance, setChance] = useState(50);
   return (
     <div className="texture" data-testid="texture">
       <div className="arr-head">
         <b>Texture</b>
         <span className="hint">How much of each lane plays in each section. Click a cell to step it: silent, sparse, medium, full.</span>
         <div className="arr-tools">
-          <button data-testid="tex-build" onClick={ops.buildTexture}
+          <label className="chance" title="How much the five buttons to the right leave to chance. In the middle they work as described. To the left the likeliest thing always happens, so results are regular and repeat; to the right everything is equally likely">
+            Regular <input type="range" min="0" max="100" step="5" value={chance} data-testid="tex-chance" aria-label="Chance in the texture generators" onChange={(e) => setChance(+e.target.value)} /> Random
+          </label>
+          <button data-testid="tex-build" onClick={() => ops.buildTexture(chance / 100)}
             title="Gives every section a density level, moving mostly in small steps with an occasional jump. A section that returns stays as it was or grows. Click again for another">Build for me</button>
-          <button data-testid="tex-scatter" onClick={ops.scatterTexture}
+          <button data-testid="tex-scatter" onClick={() => ops.scatterTexture(chance / 100)}
             title="Fills every cell by chance, each on its own: most come out quiet and a few dense. Lead lanes are left alone. Click again for another">Scatter</button>
-          <button data-testid="tex-contrast" onClick={ops.contrastTexture}
+          <button data-testid="tex-contrast" onClick={() => ops.contrastTexture(chance / 100)}
             title="Sets the rhythm lanes (kit, bass) against the chord lanes (pad, comp, arp): each section draws a level for each group, and pairings where the two contrast are likelier than ones where they match. A section that returns resumes its pairing. Click again for another">Contrast</button>
-          <button data-testid="tex-chain" onClick={ops.chainTexture}
+          <button data-testid="tex-chain" onClick={() => ops.chainTexture(chance / 100)}
             title="Sets register, loudness and density for every section. Each is drawn from the section before, and the three influence one another instead of drifting apart. Click again for another">Linked</button>
-          <button data-testid="tex-arc" onClick={ops.arcTexture}
+          <button data-testid="tex-arc" onClick={() => ops.arcTexture(chance / 100)}
             title="The same linked rules, disturbed once: the song runs, is held on a texture far from where it was, jumps away, then settles back. Needs four or more sections. Click again for another">Hold, break, return</button>
           <button data-testid="tex-clear" disabled={!used} onClick={ops.clearTexture} title="Every lane plays in full everywhere">Clear</button>
         </div>

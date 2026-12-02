@@ -358,3 +358,13 @@ button.chip { font-weight: 400; cursor: pointer; text-align: left; }
 .tag.level { cursor: pointer; border: 1px solid var(--ink); background: none; padding: 1px 6px; font-size: 11px; }
 .pat-tools .sep { width: 1px; height: 18px; background: #CFCBC0; margin: 0 6px; }
 .pat-tools select { padding: 2px 4px; font-size: 13px; }
+
+/* Chance slider and note pools */
+.chance { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.chance input { width: 90px; }
+.lead-tools.pools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; font-size: 13px; }
+.pool { display: inline-flex; align-items: center; gap: 2px; }
+.pool b { margin-right: 4px; }
+.pool button { padding: 2px 7px; font: 12px var(--mono); border-radius: 4px; }
+.pool button.on { background: var(--ink); color: #fff; }
+.lead-tools.pools select { padding: 2px 4px; font-size: 13px; }

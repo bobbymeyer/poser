@@ -270,6 +270,25 @@ The key and the tempo belong to the song. A section stores only how it differs.
 
 How it works: `sectionKey(song, section)` in `src/core/theory.js` works out `{ tonic, mode, bpm }`, and `keyed` returns a section with them filled in for reading. The result is never stored.
 
+## Note pools and the chance setting
+
+The last two ideas from *Musiques formelles*.
+
+**Note pools** (`src/editor/poolOps.js`), after *Herma*. The song has two or three named sets of scale degrees, A, B and optionally C. Each section can say how it combines them, and the lead keys and the suggested and developed melodies in that section keep to the result. The row is under the lead roll.
+
+- **Pools.** Click the numbers 1-7 to put a degree in a pool or take it out. A song starts with A = 1 2 3 5 and B = 3 5 6 7. "+ C" adds a third.
+- **This section.** All notes, one pool, or a combination: in both, in either, in one and not the other, in one or the other and not both, not in a pool (the scale's other degrees), and, with three pools, "in one pool only, or in all three". The notes it comes to are shown next to it.
+- **Plan song.** Gives every section a combination in the order the song first plays them: the plain pools first, then things made from them, so the pools are heard before their combinations. Each press gives another order for the combinations.
+- **With pentatonic.** A pentatonic lane plays the degrees the pentatonic and the pool share. Where they share nothing the pool wins.
+- **Notes already written are not changed.** Pools are scale degrees, so they follow the key and the mode.
+- **Rails version 4.** Using pools stamps the song with `rails_version` 4.
+
+**Chance.** Xenakis measures how ordered a passage is and treats that as something to shape. Here it is a slider on the tools that draw by chance.
+
+- **Texture generators** (Regular to Random, in the Texture header). In the middle the five buttons work as described above. To the left the likeliest thing always happens: Build moves one level at a time, Scatter gives every cell the average level, Contrast keeps to the best-scoring pairings, and Linked settles into a fixed cycle. To the right every outcome is as likely as any other.
+- **Chance rhythm** (Even to Bursts, in the Rhythm row). In the middle gaps follow the chance law. To the left they even out until the notes are equally spaced; to the right the bursts get tighter and the rests longer, with the same number of notes on average.
+- **Not stored.** The slider is a setting of the tool, not of the song. As Xenakis warns, it measures order, not quality.
+
 ## Deploy
 
 `.github/workflows/pages.yml` tests, builds and publishes `dist` to GitHub Pages on every push to `main`, and can be run by hand. bobbymeyer.com proxies `/poser/` to that deploy. Pages has to be switched on once under Settings -> Pages -> Source: GitHub Actions.
