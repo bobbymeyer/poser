@@ -19,11 +19,12 @@ import { reducer, sectionId, sectionOf, withSection, loopSong, songFrom } from "
 import ChordLane from "./ChordLane.jsx";
 import LaneRow from "./LaneRow.jsx";
 import { DrumEditor, StepEditor } from "./PatternEditors.jsx";
-import { ArrangementStrip, Overview } from "./Arrangement.jsx";
+import { ArrangementStrip } from "./Arrangement.jsx";
+import { Compose } from "./Compose.jsx";
 import { laneLevel } from "../core/resolve.js";
 import { keyed } from "../core/theory.js";
 import { setSongKey, setTranspose, setSectionMode, setSectionTempo } from "../editor/keyOps.js";
-import { setDynamics, setRegister, chainTexture, arcTexture, contrastTexture, setDensity, cycleActivity, buildDensities, scatterActivity, clearTexture } from "../editor/textureOps.js";
+import { cycleIntensity, setDynamics, setRegister, chainTexture, arcTexture, contrastTexture, setDensity, cycleActivity, buildDensities, scatterActivity, clearTexture } from "../editor/textureOps.js";
 import { applyTake } from "../editor/liveOps.js";
 import { createLive, chordIndexAt } from "./live.js";
 import { KeyboardOverlay, BottomBar } from "./Live.jsx";
@@ -62,7 +63,7 @@ export default function App() {
   lockRef.current = locked;
   // A read-only song takes no edits. Selection and the caret still move.
   const dispatch = useCallback((a) => { if (lockRef.current && ["edit", "undo", "redo"].includes(a.type)) return; rawDispatch(a); }, []);
-  const [view, setView] = useState("section");      // "section" | "overview"
+  const [view, setView] = useState("compose");      // "compose" (the whole song as a grid) | "section" (one section's patterns and notes)
   const [tempoUnit, setTempoUnit] = useState("bpm"); // unit offered for a section with no tempo change yet
   const [modeHere, setModeHere] = useState(false), modeHereRef = useRef(false);
   modeHereRef.current = modeHere;
@@ -171,7 +172,7 @@ export default function App() {
   // What is on screen: the selected instance alone.
   const viewSong = useMemo(() => (base ? loopSong(base, inst, audition) : null), [base, inst, audition]);
   const resolved = useMemo(() => (viewSong ? resolveSong(viewSong) : null), [viewSong]);
-  const full = useMemo(() => (song && (view === "overview" || bouncing) ? resolveSong(song) : null), [song, view, bouncing]);
+  const full = useMemo(() => (song && (view === "compose" || bouncing) ? resolveSong(song) : null), [song, view, bouncing]);
   // A hover preview belongs to the section it was made for.
   useEffect(() => { setPreview(null); setPatPreview(null); }, [inst, song?.id]);
   // What the engine plays: that loop, or the song from where "Play song" was pressed.
@@ -263,6 +264,8 @@ export default function App() {
     arcTexture: (chance) => { const { song, inst } = api.cur(); api.replace(arcTexture(song, Math.floor(Math.random() * 2 ** 32), chance), inst); },
     contrastTexture: (chance) => { const { song, inst } = api.cur(); api.replace(contrastTexture(song, Math.floor(Math.random() * 2 ** 32), chance), inst); },
     clearTexture: () => { const { song, inst } = api.cur(); api.replace(clearTexture(song), inst); },
+    apply: (fn, group) => { const { song, inst } = api.cur(); api.replace(fn(song), inst, group); },
+    intensity: (i, laneId) => { const { song, inst } = api.cur(); api.replace(cycleIntensity(song, i, laneId), inst); },
     variants: () => { const { song, inst } = api.cur(); const r = makeVariants(song, inst, Math.floor(Math.random() * 2 ** 32)); if (r.made.length) api.replace(r.song, inst + 1); },
     keepVariant: () => { const { song, inst } = api.cur(); const r = keepVariant(song, inst); api.replace(r.song, r.index); },
     dropVariants: () => {
@@ -587,8 +590,8 @@ export default function App() {
         <button onClick={() => setSongsOpen(true)} data-testid="songs-open">Songs</button>
         <button onClick={() => setLibraryOpen(true)} data-testid="library-open">Library</button>
         <div className="seg" role="group" aria-label="View">
-          <button className={view === "section" ? "on" : ""} onClick={() => setView("section")}>Section</button>
-          <button className={view === "overview" ? "on" : ""} onClick={() => setView("overview")}>Overview</button>
+          <button className={view === "compose" ? "on" : ""} onClick={() => setView("compose")} data-testid="view-compose" title="The whole song: sections, chords, and how much each lane plays">Song</button>
+          <button className={view === "section" ? "on" : ""} onClick={() => setView("section")} data-testid="view-section" title="One section: its patterns, melodies and sounds">Patterns</button>
         </div>
       </header>
 
@@ -616,9 +619,10 @@ export default function App() {
         </div>
       )}
 
-      {view === "overview" ? (
-        <Overview song={song} resolved={full ?? resolveSong(song)} infos={infos} active={inst} playing={playing} ops={ops} library={sectionLib} formLibrary={formLib}
-          onOpen={(i) => { ops.select(i); setView("section"); }} />
+      {view === "compose" ? (
+        <Compose song={song} resolved={full ?? resolveSong(song)} infos={infos} active={inst} playing={playing} ops={ops} library={sectionLib} formLibrary={formLib}
+          progressions={userLib.progressions}
+          onOpen={(i, laneId) => { ops.select(i); if (laneId) setSelected(laneId); setView("section"); }} />
       ) : <>
       <ArrangementStrip infos={infos} active={inst} playing={playing} ops={ops} library={sectionLib} formLibrary={formLib} />
 

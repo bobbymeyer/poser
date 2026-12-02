@@ -2,21 +2,21 @@
 // An instance stores a density level (0-6), which gives every lane a level by its role, and
 // single cells the user set by hand. The thinning itself happens in the resolver.
 
-import { ACTIVITY, DENSITY_MAX, DENSITY_TABLE, DYNAMICS, REGISTERS } from "../core/rails.js";
+import { INTENSITY_STEPS, ACTIVITY, DENSITY_MAX, DENSITY_TABLE, DYNAMICS, REGISTERS } from "../core/rails.js";
 import { laneLevel } from "../core/resolve.js";
 import { rng, bend } from "./composeOps.js";
 
 const touch = (song, arrangement) => ({ ...song, arrangement, rails_version: Math.max(song.rails_version, 3), updated_at: new Date().toISOString() });
 const strip = ({ density, activity, ...inst }) => inst;
-const bare = ({ density, activity, dynamics, register, ...inst }) => inst;
+const bare = ({ density, activity, dynamics, register, intensity, ...inst }) => inst;
 /** True if any instance has a texture setting. */
-export const hasTexture = (song) => song.arrangement.some((a) => a.density !== undefined || a.activity || a.dynamics || a.register);
+export const hasTexture = (song) => song.arrangement.some((a) => a.density !== undefined || a.activity || a.dynamics || a.register || a.intensity);
 
 /** Rows for the grid: one per lane, each with the level and whether the user set it, per instance. */
 export function textureGrid(song) {
   return song.lanes.map((lane) => ({
     lane,
-    cells: song.arrangement.map((inst) => ({ level: laneLevel(inst, lane), set: !!inst.activity?.[lane.id] })),
+    cells: song.arrangement.map((inst) => ({ level: laneLevel(inst, lane), set: !!inst.activity?.[lane.id], intensity: inst.intensity?.[lane.id] ?? null })),
   }));
 }
 
@@ -128,6 +128,22 @@ const setField = (song, index, key, value, allowed) => {
   const { [key]: _, ...rest } = inst;
   return touch(song, song.arrangement.map((a, i) => (i === index ? (value === null ? rest : { ...rest, [key]: value }) : a)));
 };
+/** Make one lane `soft` or `loud` in one instance, or neither with null. Stamps rails version 8. */
+export function setIntensity(song, index, laneId, value) {
+  const inst = song.arrangement[index];
+  if (!inst || !song.lanes.some((l) => l.id === laneId) || (value !== null && !(value in DYNAMICS)) || (inst.intensity?.[laneId] ?? null) === value) return song;
+  const { [laneId]: _, ...others } = inst.intensity || {};
+  const intensity = value === null ? others : { ...others, [laneId]: value };
+  const { intensity: __, ...rest } = inst;
+  const next = Object.keys(intensity).length ? { ...rest, intensity } : rest;
+  return { ...touch(song, song.arrangement.map((a, i) => (i === index ? next : a))), rails_version: Math.max(song.rails_version, 8) };
+}
+/** Step one lane's intensity in one instance: normal, loud, soft, and round again. */
+export function cycleIntensity(song, index, laneId) {
+  const now = song.arrangement[index]?.intensity?.[laneId] ?? null;
+  return setIntensity(song, index, laneId, INTENSITY_STEPS[(INTENSITY_STEPS.indexOf(now) + 1) % INTENSITY_STEPS.length]);
+}
+
 /** Make an instance `soft` or `loud`, or neither with null. */
 export const setDynamics = (song, index, value) => setField(song, index, "dynamics", value, DYNAMICS);
 /** Play an instance's chord lanes `high`, or as written with null. */

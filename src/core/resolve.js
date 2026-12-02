@@ -203,7 +203,11 @@ export function resolveSection(song, stored, leads = {}, lanes = new Map(song.la
   const notes = [];
   // The instance's loudness scales every velocity; its register lifts the chord lanes.
   const gain = DYNAMICS[inst?.dynamics] ?? 1, lift = REGISTERS[inst?.register] ?? 0;
-  const out = (n) => notes.push(gain === 1 ? n : { ...n, vel: Math.max(1, Math.min(127, Math.round(n.vel * gain))) });
+  // A lane's own intensity in this instance multiplies with the instance's.
+  const out = (n) => {
+    const by = gain * (DYNAMICS[inst?.intensity?.[n.lane]] ?? 1);
+    notes.push(by === 1 ? n : { ...n, vel: Math.max(1, Math.min(127, Math.round(n.vel * by))) });
+  };
 
   // Swing comes from the kit lane and is shared by lanes that follow it.
   const kit = song.lanes.find((l) => l.role === "kit");

@@ -90,6 +90,6 @@ export const songSchema = obj({
   arrangement: { type: "array", items: obj({
     id: str, section: str, leads: mapOf(obj({ notes: { type: "array", items: leadNote } })),
     density: int(0, DENSITY_MAX), activity: mapOf({ enum: ACTIVITY }),
-    dynamics: { enum: Object.keys(DYNAMICS) }, register: { enum: Object.keys(REGISTERS) },
+    dynamics: { enum: Object.keys(DYNAMICS) }, intensity: mapOf({ enum: Object.keys(DYNAMICS) }), register: { enum: Object.keys(REGISTERS) },
   }, ["id", "section", "leads"]) },
 }, ["format", "format_version", "rails_version", "id", "title", "created_at", "updated_at", "tonic", "mode", "bpm", "settings", "soundfonts", "lanes", "patterns", "sections", "arrangement"]);

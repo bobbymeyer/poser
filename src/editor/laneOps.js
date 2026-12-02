@@ -71,10 +71,11 @@ export function removeLane(song, laneId) {
     return [id, { ...s, clips }];
   }));
   const arrangement = song.arrangement.map((a) => {
-    if (!a.leads?.[laneId] && !a.activity?.[laneId]) return a;
+    if (!a.leads?.[laneId] && !a.activity?.[laneId] && !a.intensity?.[laneId]) return a;
     const { [laneId]: _, ...leads } = a.leads;
     const next = { ...a, leads };
     if (a.activity) { const { [laneId]: __, ...activity } = a.activity; next.activity = activity; }
+    if (a.intensity) { const { [laneId]: __, ...intensity } = a.intensity; if (Object.keys(intensity).length) next.intensity = intensity; else delete next.intensity; }
     return next;
   });
   return prune(touch({ ...song, lanes: song.lanes.filter((l) => l.id !== laneId), sections, arrangement }));

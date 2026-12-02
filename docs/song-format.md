@@ -23,7 +23,7 @@ One JSON document per project, stored in IndexedDB and exported as `.song.json`.
 | `patterns` | Pattern library for this project, so the file is self-contained |
 | `tonic`, `mode`, `bpm` | The song's key and tempo. Every section follows them |
 | `sections` | Section definitions: meter, chords, clips, and the section's changes to the song's key and tempo |
-| `arrangement` | Ordered instances: `{ id, section, leads }`, plus optional `density`, `activity`, `dynamics` and `register` |
+| `arrangement` | Ordered instances: `{ id, section, leads }`, plus optional `density`, `activity`, `dynamics`, `intensity` and `register` |
 
 ## Lanes
 
@@ -76,7 +76,7 @@ Stored on the arrangement instance, never on the section. A note is `{ start, le
 
 ## Texture
 
-Optional, on the arrangement instance. `density` is an integer 0-6 that gives each lane an activity level by its role (the `DENSITY_TABLE` rail). `activity` maps a lane ID to `silent`, `sparse`, `medium` or `full` and overrides the density for that lane; only cells that differ from what the density gives are stored. With neither, every lane plays in full. `dynamics` is `soft` or `loud` and scales every velocity in the instance; `register` is `high` and plays the pad, comp and arp lanes an octave up. The notes left out are worked out by the resolver and never stored.
+Optional, on the arrangement instance. `density` is an integer 0-6 that gives each lane an activity level by its role (the `DENSITY_TABLE` rail). `activity` maps a lane ID to `silent`, `sparse`, `medium` or `full` and overrides the density for that lane; only cells that differ from what the density gives are stored. With neither, every lane plays in full. `dynamics` is `soft` or `loud` and scales every velocity in the instance; `register` is `high` and plays the pad, comp and arp lanes an octave up. The notes left out are worked out by the resolver and never stored. `intensity` maps a lane ID to `soft` or `loud` for that lane in that instance only; it multiplies with `dynamics` (rails version 8).
 
 ## Note pools
 
@@ -112,7 +112,7 @@ Optional. The song's `pools` maps `A`, `B` and `C` to lists of scale degrees 1-7
 | 1 | First format | |
 | 2 | Degree chord IDs are always upper case (`VI`, not `vi`). Optional `bank` on SoundFont instruments | Lower-case degree IDs are upper-cased. Lower-case `iv`, the borrowed minor iv, is left alone |
 | 3 | Key and tempo are the song's (`tonic`, `mode`, `bpm`). A section stores only `transpose`, `mode` and `tempo` | The song takes the key and tempo of its first section. Every section's `tonic`, `mode` and `bpm` become a `transpose` (the nearest way round), a `mode` if it differs, and a `tempo` in BPM if it differs. Nothing sounds different |
-- `rails_version` increments when allowed-ID lists grow. Version 2 added the lane `feel` presets and `lead_scale`; a song is stamped 2 when a lane first takes either. Version 3 added the instance `density`, `activity`, `dynamics` and `register`; a song is stamped 3 when any of them is first set. Version 4 added `pools` and the section `pool`; a song is stamped 4 when either is first set. Version 5 added the lane `accent`. Version 6 added the `drifting` and `live` feels; a song is stamped 6 when a lane first takes one. Version 7 added the lane `hold` and the section `variant_of`. A file with a higher version than the app reports "uses options from a newer version" and opens read-only.
+- `rails_version` increments when allowed-ID lists grow. Version 2 added the lane `feel` presets and `lead_scale`; a song is stamped 2 when a lane first takes either. Version 3 added the instance `density`, `activity`, `dynamics` and `register`; a song is stamped 3 when any of them is first set. Version 4 added `pools` and the section `pool`; a song is stamped 4 when either is first set. Version 5 added the lane `accent`. Version 6 added the `drifting` and `live` feels; a song is stamped 6 when a lane first takes one. Version 7 added the lane `hold` and the section `variant_of`. Version 8 added the instance `intensity`. A file with a higher version than the app reports "uses options from a newer version" and opens read-only.
 - Validate on import against a JSON Schema ([json-schema.org](https://json-schema.org/)) with a validator such as [Ajv](https://ajv.js.org/). Reject unknown IDs and report which field failed.
 
 ## IndexedDB stores

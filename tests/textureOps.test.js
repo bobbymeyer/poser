@@ -100,7 +100,7 @@ describe("setting density and cells", () => {
     const song = load(), kit = song.lanes.find((l) => l.role === "kit");
     const set = setActivity(song, 0, kit.id, "sparse");
     const row = textureGrid(set).find((r) => r.lane.id === kit.id);
-    expect(row.cells[0]).toEqual({ level: "sparse", set: true });
+    expect(row.cells[0]).toEqual({ level: "sparse", set: true, intensity: null });
     const gone = removeLane(set, kit.id);
     expect(gone.arrangement[0].activity).toEqual({});
     expect(validateSong(gone).ok).toBe(true);

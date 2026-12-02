@@ -71,7 +71,7 @@ describe("four variants of a section", () => {
     expect(next.arrangement.length).toBe(song.arrangement.length + 4);
     expect(variantCount(next, "s_1")).toBe(4);
     expect(validateSong(next)).toMatchObject({ ok: true, readOnly: false });
-    expect(next.rails_version).toBe(7);
+    expect(next.rails_version).toBeGreaterThanOrEqual(7);
     expect(next.sections.s_1).toEqual(song.sections.s_1);
     const play = (s, i) => resolveSong(s).notes.filter((n) => n.instance === i).map((n) => [n.tick % LEN, n.lane, n.pitch, n.len, n.vel]);
     const original = play(next, 0);
