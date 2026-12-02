@@ -4,7 +4,7 @@ import { PAD_NAMES, FACTORY_BY_ID } from "../factory/patterns.js";
 import {
   lanePatterns, linkCount, editPattern, makeUnique, blankPattern, applyEntry, setFill, setLane, libraryFor, stepCount,
   cycleHit, clearHit, notesOf, toggleNote, setNoteLen, setGrid, setPatternBars,
-  rotatePattern, combinePattern, onsetSteps, chanceRhythm, thinPattern, varyPattern, generateFill,
+  rotatePattern, morphTargets, morphLane, combinePattern, onsetSteps, chanceRhythm, thinPattern, varyPattern, generateFill,
 } from "../editor/patternOps.js";
 import { engine } from "../audio/engine.js";
 
@@ -88,7 +88,9 @@ function rhythmSources(song, section, laneId) {
 const COMBINE_LABEL = { minus: "Remove where it plays", and: "Keep only where it plays", or: "Add where it plays", gaps: "Add in its gaps" };
 
 /** One-click variations of the pattern on screen. `children` adds buttons of the editor's own. `kit` adds a pad to work on. */
-function Variations({ edit, linked, children, sources = [], kit = false }) {
+function Variations({ edit, linked, children, sources = [], kit = false, morph = null }) {
+  const [morphTo, setMorphTo] = useState("");
+  const to = morph?.targets.find((x) => x.id === morphTo) ?? morph?.targets[0];
   const [pad, setPad] = useState(1), [mode, setMode] = useState("minus"), [from, setFrom] = useState(""), [density, setDensity] = useState("medium"), [chance, setChance] = useState(50);
   const usable = sources.filter((x) => !(x.own && x.pad === pad));
   const source = usable.find((x) => x.id === from) ?? usable[0];
@@ -129,6 +131,17 @@ function Variations({ edit, linked, children, sources = [], kit = false }) {
         <button data-testid="chance-apply" onClick={() => edit((p) => chanceRhythm(p, newSeed(), density, target, chance / 100))}
           title={`Rewrites ${kit ? "this pad's hits" : "where the notes fall"} by chance: short gaps are common and long ones rare, so notes come in bursts with rests between. ${kit ? "" : "The pattern keeps what it plays, in order; each note lasts one step. "}Press again for another`}>Chance rhythm</button>
       </div>
+      {morph && (
+        <div className="pat-tools" data-testid="pat-morph">
+          <span className="count">Morph</span>
+          <select aria-label="Morph into" data-testid="morph-to" value={to?.id ?? ""} onChange={(e) => setMorphTo(e.target.value)} disabled={!morph.targets.length}>
+            {morph.targets.length ? morph.targets.map((x) => <option key={x.id} value={x.id}>{x.label}</option>) : <option value="">nothing to morph into</option>}
+          </select>
+          <button data-testid="morph-apply" disabled={!to} onClick={() => morph.apply(to.pattern)}
+            title="Replaces this section's pattern with one that starts as it is now and ends as the chosen pattern, changing a little each time it comes round. Places, notes and note lengths are all blended. The other sections keep their patterns">Morph across this section</button>
+          <span className="hint">Starts as this pattern, ends as the other. Needs a section longer than the pattern.</span>
+        </div>
+      )}
     </>
   );
 }
@@ -194,7 +207,8 @@ export function DrumEditor({ song, sectionId, lane, onSong, onPreview, saved = [
         </div>
       ) : <p className="hint">This lane has no pattern. Pick a groove below.</p>}
       {pattern && (
-        <Variations edit={edit} linked={linkCount(song, id) > 1} kit sources={rhythmSources(song, section, lane.id)}>
+        <Variations edit={edit} linked={linkCount(song, id) > 1} kit sources={rhythmSources(song, section, lane.id)}
+          morph={active === "main" ? { targets: morphTargets(song, sectionId, lane.id, saved), apply: (to) => onSong(morphLane(song, sectionId, lane.id, to)) } : null}>
           <button disabled={!ids.main || section.bars < 2} title="Writes a fill for the last bar from this groove: the groove's first half, then snare and toms building to the bar line"
             onClick={() => { onSong(generateFill(song, sectionId, lane.id, newSeed())); setSlot("fill"); }}>{ids.fill ? "New fill" : "Generate fill"}</button>
         </Variations>
@@ -277,7 +291,8 @@ export function StepEditor({ song, sectionId, lane, onSong, onPreview, saved = [
           </div>
         </div>
       ) : <p className="hint">This lane has no pattern. Pick one below.</p>}
-      {pattern && <Variations edit={edit} linked={linkCount(song, id) > 1} sources={rhythmSources(song, section, lane.id)} />}
+      {pattern && <Variations edit={edit} linked={linkCount(song, id) > 1} sources={rhythmSources(song, section, lane.id)}
+        morph={{ targets: morphTargets(song, sectionId, lane.id, saved), apply: (to) => onSong(morphLane(song, sectionId, lane.id, to)) }} />}
       <p className="hint legend">Rows are chord tones counted up from the bottom of the voicing; rows past the top of the chord wrap up an octave. Click to add a note and drag right to hold it. Click a note to remove it. ⇧ click is louder, ⌥ click is softer. ↑ marks a note played an octave up.{lane.mono?.on ? ` This lane is mono (${lane.mono.priority} note wins), so notes stacked on the same step are filtered at playback.` : ""}</p>
       <Library song={song} lane={lane} slot="main" currentId={id} saved={saved}
         onPick={(e) => onSong(applyEntry(song, sectionId, lane, e))}

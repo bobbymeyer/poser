@@ -289,6 +289,18 @@ The last two ideas from *Musiques formelles*.
 - **Chance rhythm** (Even to Bursts, in the Rhythm row). In the middle gaps follow the chance law. To the left they even out until the notes are equally spaced; to the right the bursts get tighter and the rests longer, with the same number of notes on average.
 - **Not stored.** The slider is a setting of the tool, not of the song. As Xenakis warns, it measures order, not quality.
 
+## Morphing one pattern into another
+
+From Mathews and Rosler's chapter in *Music by Computers* (1969). The **Morph** row is under the Rhythm row in both pattern editors.
+
+- **What it does.** Pick a pattern to end on and press "Morph across this section". The lane's pattern in this section is replaced by one that starts as it was and ends as the other, changing a little each time the pattern comes round. An 8-bar section with a 1-bar pattern gets eight stages.
+- **What you can morph into.** The lane's patterns in the song's other sections come first (so a verse can grow into the chorus groove), then the library's patterns for that lane.
+- **Drums.** Each pad is blended on its own. A pad both patterns use has its hits slide from the old places to the new ones. A pad only one pattern uses fades out or in, least important hits first.
+- **Pitched lanes.** The places, the chord tones, the octave, the velocity and how much of its gap each note fills are all blended.
+- **The original is kept.** The section gets a new pattern named "A → B". Other sections that play A or B are unaffected, and the kit's fill stays.
+
+How it works: a rhythm is treated as a function of time whose value, at any moment, is the length of a note that would land back on the pattern. A weighted mix of two such functions is still a rhythm, so the in-between stages need no special cases for patterns with different numbers of notes. Results are snapped to the finer of the two grids. The two patterns must have the same meter.
+
 ## Deploy
 
 `.github/workflows/pages.yml` tests, builds and publishes `dist` to GitHub Pages on every push to `main`, and can be run by hand. bobbymeyer.com proxies `/poser/` to that deploy. Pages has to be switched on once under Settings -> Pages -> Source: GitHub Actions.

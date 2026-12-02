@@ -423,3 +423,150 @@ export function chanceRhythm(pattern, seed, density = "medium", pad = null, chan
   const groups = order.length ? order.map((s) => notes.filter((x) => x.step === s)) : [[{ tone: 1, vel: 88, oct: 0 }]];
   return withNotes(pattern, at.flatMap((step, i) => groups[i % groups.length].map((g) => ({ step, tone: g.tone, len: 1, vel: g.vel, oct: g.oct }))));
 }
+
+// ---- morphing one pattern into another (after Mathews and Rosler's averaged functions)
+// A rhythm is treated as a function of time: at each note's start its value is the time to the
+// next note; between starts it falls one tick per tick, and half way to the next start it jumps
+// to that note's own value. Reading the function at any moment gives the length of a note that
+// would land back on the pattern, so a weighted mix of two such functions is still a rhythm, and
+// a line that has drifted off either pattern finds its way back.
+
+const cyc = (t, period) => ((t % period) + period) % period;
+/** The index of the last onset at or before `t` in a looping list of sorted onset ticks. */
+function lastAt(onsets, period, t) {
+  const x = cyc(t, period);
+  let j = onsets.length - 1;
+  for (let i = 0; i < onsets.length; i++) if (onsets[i] <= x) j = i;
+  return j;
+}
+function gapFn(onsets, period) {
+  const n = onsets.length;
+  return (t) => {
+    const x = cyc(t, period), j = lastAt(onsets, period, t);
+    const start = onsets[j] <= x ? onsets[j] : onsets[j] - period;
+    const next = start + cyc(onsets[(j + 1) % n] - onsets[j] - 1, period) + 1;
+    if (x === start || x < (start + next) / 2) return next - x;
+    return next + cyc(onsets[(j + 2) % n] - onsets[(j + 1) % n] - 1, period) + 1 - x;
+  };
+}
+const firstFrom = (onsets, period, t) => Math.min(...onsets.map((s) => cyc(s - t, period)));
+
+/** Onset ticks from `from` to `to` for a mix of two looping rhythms; `w` is 0 for all A, 1 for all B. */
+function mixOnsets(a, b, w, from, to, grid) {
+  const snap = (x) => Math.max(grid, Math.round(x / grid) * grid);
+  const fa = gapFn(a.onsets, a.period), fb = gapFn(b.onsets, b.period), out = [];
+  const lead = (1 - w) * firstFrom(a.onsets, a.period, from) + w * firstFrom(b.onsets, b.period, from);
+  for (let t = from + Math.round(lead / grid) * grid; t < to; t += snap((1 - w) * fa(t) + w * fb(t))) out.push(t);
+  return out;
+}
+
+const weightAt = (k, steps) => (steps < 2 ? 0.5 : k / (steps - 1));
+
+/**
+ * A pattern that starts as `a` and ends as `b`, changing a little every time `a` comes round.
+ * It lasts `steps` times the length of `a`: the first pass is `a`, the last is `b` (looped or cut
+ * to that length), and each one between is a weighted mix. In a drum pattern each pad is mixed
+ * on its own; a pad only one pattern uses fades in or out, least important hits first. In a
+ * pitched pattern the places, the chord tones, the octave, the velocity and how much of each gap
+ * a note fills are all mixed. The grid is the finer of the two.
+ * @returns the new pattern, or null if the two cannot be mixed (different kinds or meters).
+ */
+export function morphPattern(a, b, steps) {
+  if (!a || !b || a.kind !== b.kind || a.meter !== b.meter || steps < 1) return null;
+  const grid = Math.min(GRIDS[a.grid], GRIDS[b.grid]), gridName = GRIDS[a.grid] <= GRIDS[b.grid] ? a.grid : b.grid;
+  const unit = a.bars * barOf(a), pa = unit, pb = b.bars * barOf(b);
+  const base = { kind: a.kind, ...(a.role ? { role: a.role } : {}), name: `${a.name || "Pattern"} → ${b.name || "Pattern"}`, meter: a.meter, bars: a.bars * steps, grid: gridName, loop: "bar" };
+  const ta = GRIDS[a.grid], tb = GRIDS[b.grid];
+
+  if (a.kind === "drum") {
+    const hits = [];
+    const of = (p, tick, pad) => p.hits.filter((h) => h.pad === pad).map((h) => h.step * tick).sort((x, y) => x - y);
+    const levelAt = (p, tick, period, pad, t) => {
+      const mine = p.hits.filter((h) => h.pad === pad);
+      return mine.reduce((best, h) => { const d = Math.min(cyc(h.step * tick - t, period), cyc(t - h.step * tick, period)); return d < best.d ? { d, lv: h.lv } : best; }, { d: Infinity, lv: "n" }).lv;
+    };
+    const weight = (lv, t) => (lv === "a" ? 8 : lv === "n" ? 4 : 0) + (t % barOf(a) === 0 ? 3 : t % 960 === 0 ? 2 : t % 480 === 0 ? 1 : 0);
+    for (let k = 0; k < steps; k++) {
+      const w = weightAt(k, steps), from = k * unit, to = from + unit;
+      for (const pad of [...new Set([...a.hits, ...b.hits].map((h) => h.pad))].sort((x, y) => x - y)) {
+        const oa = of(a, ta, pad), ob = of(b, tb, pad);
+        if (oa.length && ob.length) {
+          for (const t of mixOnsets({ onsets: oa, period: pa }, { onsets: ob, period: pb }, w, from, to, grid))
+            hits.push({ step: t / grid, pad, lv: w < 0.5 ? levelAt(a, ta, pa, pad, t) : levelAt(b, tb, pb, pad, t) });
+          continue;
+        }
+        // A pad only one pattern uses: its hits in this pass, the most important kept longest.
+        const [p, tick, period, share] = oa.length ? [a, ta, pa, 1 - w] : [b, tb, pb, w];
+        const mine = [];
+        for (const h of p.hits.filter((x) => x.pad === pad)) for (let t = h.step * tick + Math.ceil((from - h.step * tick) / period) * period; t < to; t += period) mine.push({ t, lv: h.lv });
+        mine.sort((x, y) => weight(y.lv, y.t) - weight(x.lv, x.t) || x.t - y.t);
+        for (const h of mine.slice(0, Math.round(mine.length * share))) hits.push({ step: Math.floor(h.t / grid), pad, lv: h.lv });
+      }
+    }
+    const seen = new Set();
+    return { ...base, hits: hits.filter((h) => !seen.has(`${h.step}|${h.pad}`) && seen.add(`${h.step}|${h.pad}`)).sort((x, y) => x.step - y.step || x.pad - y.pad) };
+  }
+
+  // Pitched: each pattern as its groups of notes (one per place it starts notes), in order.
+  const groupsOf = (p, tick) => [...new Set(p.steps.map((s) => s.step))].sort((x, y) => x - y).map((step) => {
+    const here = p.steps.filter((s) => s.step === step);
+    const tones = here.flatMap((s) => s.tones.map((tone) => tone + 0)).sort((x, y) => x - y);
+    return { at: step * tick, tones, len: Math.max(...here.map((s) => s.len)) * tick, vel: here[0].vel, oct: here[0].oct || 0 };
+  });
+  const ga = groupsOf(a, ta), gb = groupsOf(b, tb);
+  if (!ga.length || !gb.length) return { ...base, steps: [] };
+  const A = { onsets: ga.map((g) => g.at), period: pa }, B = { onsets: gb.map((g) => g.at), period: pb };
+  const fa = gapFn(A.onsets, pa), fb = gapFn(B.onsets, pb), total = steps * unit, notes = [];
+  for (let k = 0; k < steps; k++) {
+    const w = weightAt(k, steps), mix = (x, y) => (1 - w) * x + w * y;
+    const at = mixOnsets(A, B, w, k * unit, (k + 1) * unit, grid);
+    at.forEach((t, i) => {
+      const x = ga[lastAt(A.onsets, pa, t)], y = gb[lastAt(B.onsets, pb, t)];
+      const gap = (at[i + 1] ?? (k + 1) * unit) - t;
+      // How much of its gap each pattern's note fills, measured where that pattern would play it.
+      const fill = mix(Math.min(1, x.len / fa(x.at)), Math.min(1, y.len / fb(y.at)));
+      const len = Math.max(1, Math.min(Math.round((fill * gap) / grid), (total - t) / grid));
+      const count = Math.max(1, Math.round(mix(x.tones.length, y.tones.length)));
+      const tones = new Set();
+      for (let n = 0; n < count; n++) tones.add(Math.max(1, Math.min(16, Math.round(mix(x.tones[Math.min(n, x.tones.length - 1)], y.tones[Math.min(n, y.tones.length - 1)])))));
+      for (const tone of tones) notes.push({ step: t / grid, tone, len, vel: Math.max(1, Math.min(127, Math.round(mix(x.vel, y.vel)))), oct: Math.round(mix(x.oct, y.oct)) });
+    });
+  }
+  return withNotes(base, notes);
+}
+
+/**
+ * The patterns this lane's pattern in a section could be morphed into: first the lane's patterns
+ * in the song's other sections, then the library's for this lane (`saved` is the user's).
+ * @returns entries `{ id, label, pattern }`
+ */
+export function morphTargets(song, sectionId, laneId, saved = []) {
+  const lane = song.lanes.find((l) => l.id === laneId);
+  const here = lanePatterns(song.sections[sectionId], laneId).main, a = song.patterns[here], seen = new Set([here]), out = [];
+  if (!a || !lane) return out;
+  const add = (id, pattern, label) => {
+    if (!pattern || seen.has(id) || pattern.kind !== a.kind || pattern.meter !== a.meter) return;
+    seen.add(id);
+    out.push({ id, label, pattern });
+  };
+  for (const inst of song.arrangement) {
+    const s = song.sections[inst.section], id = lanePatterns(s, laneId).main;
+    add(id, song.patterns[id], `${s.name}: ${song.patterns[id]?.name || "pattern"}`);
+  }
+  const lib = libraryFor(song, lane, "main", saved);
+  for (const e of [...lib.mine, ...lib.saved, ...lib.factory]) add(e.id, e.pattern, e.pattern.name || "pattern");
+  return out;
+}
+
+/**
+ * Replace a lane's pattern in a section with one that morphs from it into the pattern `to`
+ * across the section: one change each time the pattern comes round. The fill, if any, stays. The
+ * original pattern is not altered, so other sections that play it are unaffected.
+ */
+export function morphLane(song, sectionId, laneId, to) {
+  const section = song.sections[sectionId], from = song.patterns[lanePatterns(section, laneId).main];
+  if (!from || !to) return song;
+  const steps = Math.max(1, Math.floor((section.bars * barOf(section)) / (from.bars * barOf(from))));
+  const pattern = morphPattern(from, to, steps);
+  return pattern ? setLanePattern(song, sectionId, laneId, { id: newId(song), pattern }) : song;
+}
