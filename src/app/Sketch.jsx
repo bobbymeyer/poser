@@ -150,7 +150,7 @@ export function Sketch({ song, infos, active, playing, ops }) {
   const [open, setOpen] = useState(false);
   const rows = textureGrid(song);
   const cur = infos[active];
-  const columns = `150px ${infos.map((x, i) => (open && i === active ? "minmax(560px, 6fr)" : `minmax(${Math.min(150, 84 + x.bars * 3)}px, ${Math.max(4, x.bars)}fr)`)).join(" ")}`;
+  const columns = `176px ${infos.map((x, i) => (open && i === active ? "minmax(560px, 6fr)" : `minmax(${Math.min(170, 104 + x.bars * 3)}px, ${Math.max(4, x.bars)}fr)`)).join(" ")}`;
   const colClass = (i) => `${i === active ? " active" : infos[i].sectionId === cur.sectionId ? " linked" : ""}${open && i === active ? " open" : ""}`;
   const toggle = (i) => { if (i === active) setOpen((o) => !o); else { ops.select(i); setOpen(true); } };
   const head = (e, i) => {
