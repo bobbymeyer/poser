@@ -37,7 +37,7 @@ One JSON document per project, stored in IndexedDB and exported as `.song.json`.
 | `mono` | `{ on, priority: "last" \| "lowest" \| "highest", legato }`. Applied at playback, so notes are never deleted |
 | `register` | MIDI note range for nearest-voicing |
 | `swing` (kit), `swing_follow` (others) | Preset ID, or a flag to follow the kit |
-| `feel` | Optional preset ID: `exact` (the default when absent), `light` or `loose`. How loosely the lane is played. Rails version 2 |
+| `feel` | Optional preset ID: `exact` (the default when absent), `light`, `loose`, `drifting` or `live`. How loosely the lane is played. Rails version 2; `drifting` (a slow wander in timing and loudness) and `live` (that, plus a rare late or missing off-beat note) are rails version 6 |
 | `accent` | Optional: `none` (the default when absent), `downbeat`, `metric`, `backbeat` or `offbeat`. Scales the lane's velocities by place in the bar at playback. Rails version 5 |
 | `lead_scale` (leads) | Optional: `full` (the default when absent) or `pentatonic`. Which scale degrees the lane's keys and suggested melodies use. Stored notes are not limited by it. Rails version 2 |
 | `pads`, `choke` (kit) | Ten MIDI note numbers, and groups of pad slots that cut each other |
@@ -110,7 +110,7 @@ Optional. The song's `pools` maps `A`, `B` and `C` to lists of scale degrees 1-7
 | 1 | First format | |
 | 2 | Degree chord IDs are always upper case (`VI`, not `vi`). Optional `bank` on SoundFont instruments | Lower-case degree IDs are upper-cased. Lower-case `iv`, the borrowed minor iv, is left alone |
 | 3 | Key and tempo are the song's (`tonic`, `mode`, `bpm`). A section stores only `transpose`, `mode` and `tempo` | The song takes the key and tempo of its first section. Every section's `tonic`, `mode` and `bpm` become a `transpose` (the nearest way round), a `mode` if it differs, and a `tempo` in BPM if it differs. Nothing sounds different |
-- `rails_version` increments when allowed-ID lists grow. Version 2 added the lane `feel` presets and `lead_scale`; a song is stamped 2 when a lane first takes either. Version 3 added the instance `density`, `activity`, `dynamics` and `register`; a song is stamped 3 when any of them is first set. Version 4 added `pools` and the section `pool`; a song is stamped 4 when either is first set. Version 5 added the lane `accent`. A file with a higher version than the app reports "uses options from a newer version" and opens read-only.
+- `rails_version` increments when allowed-ID lists grow. Version 2 added the lane `feel` presets and `lead_scale`; a song is stamped 2 when a lane first takes either. Version 3 added the instance `density`, `activity`, `dynamics` and `register`; a song is stamped 3 when any of them is first set. Version 4 added `pools` and the section `pool`; a song is stamped 4 when either is first set. Version 5 added the lane `accent`. Version 6 added the `drifting` and `live` feels; a song is stamped 6 when a lane first takes one. A file with a higher version than the app reports "uses options from a newer version" and opens read-only.
 - Validate on import against a JSON Schema ([json-schema.org](https://json-schema.org/)) with a validator such as [Ajv](https://ajv.js.org/). Reject unknown IDs and report which field failed.
 
 ## IndexedDB stores

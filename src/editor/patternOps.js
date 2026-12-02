@@ -638,3 +638,57 @@ export function phasePattern(pattern, cycle) {
   }
   return withNotes({ ...pattern, bars: pattern.bars * reps, name: `${pattern.name || "Pattern"} (${cycle}-note cycle)` }, notes);
 }
+
+// ---- held notes, after the book's remark that a long unchanging tone goes dead: strike it again
+
+/** How a held note is struck again: a key per way, for `restrikePattern` and the lead's `restrikeOp`. */
+export const RESTRIKES = ["pulse", "fade", "swell", "stagger"];
+
+/** How many ticks `seconds` lasts at `bpm`. */
+export const ticksIn = (seconds, bpm) => (seconds * bpm * 480) / 60;
+
+/**
+ * Cut a held note into repeated ones. `len` and `every` are in any one unit (steps or ticks).
+ * A short last piece joins the one before it. `how` shapes the velocities: "pulse" leans on the
+ * first strike, "fade" dies away, "swell" grows to the note's own velocity.
+ * @returns `{ at, len, vel }` pieces, `at` counted from the note's start; one piece if it is too short to cut
+ */
+export function strikes(len, every, vel, how = "pulse") {
+  const count = Math.max(1, Math.floor(len / every) + (len % every >= every / 2 ? 1 : 0));
+  const clamp = (v) => Math.max(1, Math.min(127, Math.round(v)));
+  return Array.from({ length: count }, (_, i) => {
+    const f = count > 1 ? i / (count - 1) : 0;
+    const by = count === 1 ? 1 : how === "fade" ? 1 - 0.4 * f : how === "swell" ? 0.62 + 0.38 * f : i ? 0.82 : 1;
+    return { at: i * every, len: i === count - 1 ? len - i * every : every, vel: clamp(vel * by) };
+  });
+}
+
+/** The notes of a pitched pattern held for `minTicks` or longer. */
+export const heldNotes = (pattern, minTicks) =>
+  (pattern.kind === "drum" ? [] : notesOf(pattern).filter((n) => n.len * GRIDS[pattern.grid] >= minTicks));
+
+/**
+ * Strike a pitched pattern's held notes again. Every note lasting `minTicks` or longer is cut
+ * into notes `every` ticks long (see `strikes`), or with "stagger" the notes of a held chord
+ * come in one after another, lowest first, `every` ticks apart, and still end together.
+ */
+export function restrikePattern(pattern, minTicks, how = "pulse", every = 480) {
+  if (pattern.kind === "drum") return pattern;
+  const grid = GRIDS[pattern.grid], unit = Math.max(1, Math.round(every / grid)), notes = notesOf(pattern);
+  const held = new Set(notes.filter((n) => n.len * grid >= minTicks));
+  if (!held.size) return pattern;
+  let changed = false;
+  const out = notes.flatMap((n) => {
+    if (!held.has(n)) return [n];
+    if (how === "stagger") {
+      const chord = notes.filter((x) => held.has(x) && x.step === n.step).sort((a, b) => a.oct - b.oct || a.tone - b.tone);
+      const late = Math.min(chord.indexOf(n) * unit, n.len - 1);
+      if (late) changed = true;
+      return [{ ...n, step: n.step + late, len: n.len - late }];
+    }
+    const parts = strikes(n.len, unit, n.vel, how);
+    if (parts.length > 1) changed = true;
+    return parts.map((p) => ({ ...n, step: n.step + p.at, len: p.len, vel: p.vel }));
+  });
+  return changed ? withNotes(pattern, out) : pattern;
+}

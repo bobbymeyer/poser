@@ -1,7 +1,7 @@
 // Resolver: a song document in, a flat list of timed notes out.
 // Everything derived (pitches, swing, mono suppression, tempo map) is computed here and never stored.
 
-import { PPQ, METERS, GRIDS, SWINGS, FEELS, DRUM_VELOCITY, DENSITY_TABLE, ACCENTS, DYNAMICS, REGISTERS, REGISTER_ROLES } from "./rails.js";
+import { PPQ, METERS, GRIDS, SWINGS, FEELS, SLIP, DRUM_VELOCITY, DENSITY_TABLE, ACCENTS, DYNAMICS, REGISTERS, REGISTER_ROLES } from "./rails.js";
 import { keyed, resolveChord, bassVoicing, nearestVoicing, tonePitch, leadPitch, swingTick } from "./theory.js";
 
 // Repeatable "randomness" for a lane's feel: a number from -1 to 1, likeliest near 0 (the sum of
@@ -14,22 +14,36 @@ function unit(a, b) {
 }
 const spread = (a, b) => unit(a, b) + unit(a ^ 0x5bd1e995, b) - 1;
 
+// A slow wander from -1 to 1: one value per bar-sized stretch, eased from each to the next.
+const WANDER = 1920;
+function wander(seed, t) {
+  const i = Math.floor(t / WANDER), f = (t - i * WANDER) / WANDER, ease = (1 - Math.cos(f * Math.PI)) / 2;
+  return spread(seed, i) * (1 - ease) + spread(seed, i + 1) * ease;
+}
+
 /**
  * Play a lane's notes a little loosely, by its `feel` preset. Notes that start together move
- * together, a note's end moves with whatever starts there, and each note gets its own velocity. A note is shortened if it would run into the next one
- * on the same pitch. Mutates and returns `notes` (one lane's, ticks relative to the section).
+ * together, a note's end moves with whatever starts there, and each note gets its own velocity.
+ * A feel with `drift` also wanders slowly ahead of and behind the beat, and gets a little louder
+ * and softer, over a few bars. A feel with `slip` plays a few notes late and quiet, or leaves
+ * them out: never a note on the beat, and it never leaves out a lead note or a held one.
+ * A note is shortened if it would run into the next one on the same pitch.
+ * Returns the notes to play (one lane's, ticks relative to the section); mutates them.
  */
 function applyFeel(notes, lane, sectionLen) {
   const feel = FEELS[lane.feel];
   if (!feel || (!feel.time && !feel.vel)) return notes;
-  const seed = textHash(lane.id);
+  const seed = textHash(lane.id), drift = feel.drift || 0;
   // A tick always moves by the same amount, so a note that ends where another starts still does.
-  const moved = (t) => Math.max(0, Math.min(sectionLen, t + Math.round(spread(seed, t) * feel.time)));
+  const moved = (t) => Math.max(0, Math.min(sectionLen, t + Math.round(spread(seed, t) * feel.time + wander(seed ^ 0x51ed270b, t) * drift)));
+  const slipped = (t) => !!feel.slip && t % PPQ !== 0 && unit(seed ^ 0x2545f491, t) < feel.slip;
+  notes = notes.filter((n) => !(slipped(n.tick) && lane.role !== "lead" && n.len <= PPQ && unit(seed ^ 0x68e31da4, n.tick) < 0.5));
   for (const n of notes) {
-    const at = n.tick, end = moved(at + n.len);
-    n.tick = Math.min(sectionLen - 1, moved(at));
+    const at = n.tick, end = moved(at + n.len), late = slipped(at);
+    n.tick = Math.min(sectionLen - 1, moved(at) + (late ? SLIP.late : 0));
     n.len = Math.max(1, end - n.tick);
-    n.vel = Math.max(1, Math.min(127, n.vel + Math.round(spread(seed ^ 0x27d4eb2f, at * 128 + n.pitch) * feel.vel)));
+    const swell = wander(seed ^ 0x3c6ef372, at) * drift * 0.5;
+    n.vel = Math.max(1, Math.min(127, Math.round((n.vel + spread(seed ^ 0x27d4eb2f, at * 128 + n.pitch) * feel.vel + swell) * (late ? SLIP.vel : 1))));
   }
   const last = new Map();
   for (const n of [...notes].sort((a, b) => a.tick - b.tick)) {

@@ -4,9 +4,10 @@ import { setLeadScale } from "../editor/laneOps.js";
 import { DEFAULT_POOLS, POOL_LABELS, usableExprs, togglePoolDegree, setPool, setSectionPool, planPools, clearPools } from "../editor/poolOps.js";
 import {
   deleteLeadPass, editLead, pitchToLead, snapToScale, leadSpan,
-  moveOp, stretchOp, reverseOp, quantizeOp, velocityOp, shapeOp, deleteOp, copyLead, pasteOp, invertOp, scaleTimeOp,
+  moveOp, stretchOp, reverseOp, restrikeOp, quantizeOp, velocityOp, shapeOp, deleteOp, copyLead, pasteOp, invertOp, scaleTimeOp,
 } from "../editor/liveOps.js";
-import { DENSITIES, suggestMelody, developMotif, motifSpan, addPassOp, fillFromOp } from "../editor/composeOps.js";
+import { ticksIn } from "../editor/patternOps.js";
+import { DENSITIES, LEAPS, suggestMelody, developMotif, motifSpan, addPassOp, fillFromOp } from "../editor/composeOps.js";
 import { engine } from "../audio/engine.js";
 
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
@@ -35,6 +36,8 @@ export default function LeadView({ song, inst, lane, section, sounding, liveNote
   const [, setClipCount] = useState(0);          // re-render when the clipboard changes
   const [shape, setShape] = useState({ from: 60, to: 112, curve: "even" }); // a velocity ramp for the selection
   const [density, setDensity] = useState("medium"); // how busy a suggested melody is
+  const [leap, setLeap] = useState("fifth"); // the widest leap a suggested melody may take
+  const [strike, setStrike] = useState("pulse"), [strikeEvery, setStrikeEvery] = useState(480);
   const [written, setWritten] = useState(null);  // the last thing written for the user: { pass } a melody, or { motif } a development
   const head = useRef(null), grid = useRef(null), card = useRef(null), hover = useRef(null);
 
@@ -43,6 +46,8 @@ export default function LeadView({ song, inst, lane, section, sounding, liveNote
   const now = useRef(null);
   now.current = { song, inst, notes }; // a recorded pass can land mid-drag; commits must use the latest song
   const sel = picked.filter((i) => i < notes.length);
+  const minHeld = ticksIn(2, section.bpm), heldCount = notes.filter((n) => n.len >= minHeld).length;
+  const canStrike = sel.length ? sel.some((i) => notes[i].len >= 2 * strikeEvery) : heldCount > 0;
   const view = draft?.list ?? notes;
   const passes = [...new Set(notes.map((n) => n.pass))].sort((a, b) => a - b);
   const scale = MODES[section.mode], names = scaleNames(section.tonic, section.mode);
@@ -110,6 +115,8 @@ export default function LeadView({ song, inst, lane, section, sounding, liveNote
       setPicked(Array.from({ length: added }, (_, i) => notes.length + i));
     },
     reverse: () => commit(reverseOp(sel)),
+    // Cutting notes changes how many there are, so the selection is cleared.
+    restrike() { commit(restrikeOp(sel, sel.length ? 2 * strikeEvery : minHeld, strike, strikeEvery)); setPicked([]); },
     invert: () => commit(invertOp(sel, section, lane.register)),
     // Scaling can drop notes off the end of the section, so the selection is cleared rather than left pointing at the wrong ones.
     scale(factor) { const kept = scaleTimeOp(sel, factor, len)(notes).length === notes.length; commit(scaleTimeOp(sel, factor, len)); if (!kept) setPicked([]); },
@@ -119,7 +126,7 @@ export default function LeadView({ song, inst, lane, section, sounding, liveNote
     shape: () => commit(shapeOp(sel, shape.from, shape.to, shape.curve)),
     /** Write a melody over the section's chords as a new pass. `replace` drops an earlier suggestion first. */
     suggest(replace = null) {
-      const op = addPassOp(suggestMelody(song, section, lane, newSeed(), { density }), replace);
+      const op = addPassOp(suggestMelody(song, section, lane, newSeed(), { density, leap }), replace);
       const pass = op(notes).at(-1)?.pass;
       commit(op);
       setPicked([]);
@@ -127,7 +134,7 @@ export default function LeadView({ song, inst, lane, section, sounding, liveNote
     },
     /** Fill the rest of the section from a motif, replacing what came after it. */
     develop(motif) {
-      commit(fillFromOp(developMotif(song, section, lane, motif, newSeed()), motifSpan(section, motif).fillFrom));
+      commit(fillFromOp(developMotif(song, section, lane, motif, newSeed(), { leap }), motifSpan(section, motif).fillFrom));
       setPicked([]);
       setWritten({ motif });
     },
@@ -351,12 +358,32 @@ export default function LeadView({ song, inst, lane, section, sounding, liveNote
         <button onClick={() => setShape({ ...shape, from: shape.to, to: shape.from })} title="Swap from and to">⇄</button>
         <span className="hint">{sel.length < 2 ? "Select two or more notes for a crescendo or a fade." : shape.from < shape.to ? "Crescendo across the selection." : shape.from > shape.to ? "Fade across the selection." : "One velocity for the selection."}</span>
       </div>
+      <div className="lead-tools" data-testid="lead-held">
+        <span className="count">Held notes</span>
+        <select aria-label="How held notes are struck again" data-testid="lead-held-how" value={strike} onChange={(e) => setStrike(e.target.value)}>
+          <option value="pulse">Repeat it</option>
+          <option value="fade">Repeat, fading</option>
+          <option value="swell">Repeat, growing</option>
+        </select>
+        <select aria-label="How far apart the strikes are" data-testid="lead-held-every" value={strikeEvery} onChange={(e) => setStrikeEvery(+e.target.value)}>
+          <option value={240}>every half beat</option>
+          <option value={480}>every beat</option>
+          <option value={960}>every two beats</option>
+        </select>
+        <button data-testid="lead-held-apply" disabled={!canStrike} onClick={cmd.restrike}
+          title="Cuts a held note into repeated notes with a shape to their loudness. With notes selected it works on those; with none it works on every note held longer than about 2 seconds at this tempo">Strike again</button>
+        <span className="hint" data-testid="lead-held-count">{sel.length ? "Works on the selected notes that are long enough to cut." : heldCount ? `${heldCount} ${heldCount === 1 ? "note is" : "notes are"} held longer than 2 seconds at ${Math.round(section.bpm)} BPM.` : "No note here is held longer than 2 seconds."}</span>
+      </div>
       <div className="lead-tools write" data-testid="lead-write">
         <span className="count">Write for me</span>
         <button onClick={() => cmd.suggest()} title="Writes a melody over this section's chords, as a new pass">Suggest melody</button>
         <div className="seg small" role="group" aria-label="How busy a suggested melody is">
           {Object.keys(DENSITIES).map((d) => <button key={d} className={density === d ? "on" : ""} onClick={() => setDensity(d)}>{cap(d)}</button>)}
         </div>
+        <select aria-label="The widest leap a written melody may take" data-testid="leap" value={leap} onChange={(e) => setLeap(e.target.value)}
+          title="Written melodies keep three rules: no leap wider than this and never a tritone; a leap is answered by a step back the other way; and the 7th rises to 1 and the 4th falls to 3 where the mode has them. Several melodies are written and the one that breaks fewest rules is kept">
+          {Object.keys(LEAPS).map((k) => <option key={k} value={k}>leaps up to {k === "octave" ? "an" : "a"} {k}</option>)}
+        </select>
         <button onClick={() => cmd.develop(motif)} disabled={!canDevelop}
           title="Fills the rest of the section from the selected notes: they come back varied and fitted to the chords. Replaces the notes after them">Develop selection</button>
         <button onClick={cmd.again} disabled={!written} title="Replaces the last result with a different one">Try another</button>

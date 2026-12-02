@@ -2,7 +2,7 @@
 // Growing a list means bumping RAILS_VERSION; old files stay valid.
 
 export const FORMAT_VERSION = 3;
-export const RAILS_VERSION = 5;
+export const RAILS_VERSION = 6;
 export const PPQ = 480;
 
 export const TONICS = {
@@ -33,7 +33,15 @@ export const SWINGS = { straight: 0.5, light: 0.54, medium: 0.58, shuffle: 2 / 3
 
 // How loosely a lane is played: the most a note may move in time (ticks) and in velocity, either way.
 // Added in rails version 2.
-export const FEELS = { exact: { time: 0, vel: 0 }, light: { time: 8, vel: 8 }, loose: { time: 16, vel: 14 } };
+export const FEELS = {
+  exact: { time: 0, vel: 0 }, light: { time: 8, vel: 8 }, loose: { time: 16, vel: 14 },
+  // Added in rails version 6. `drift` is how far (in ticks) the lane wanders ahead of and behind
+  // the beat over a few bars; `slip` is the share of off-beat notes that come in late or are left out.
+  drifting: { time: 8, vel: 8, drift: 14 },
+  live: { time: 12, vel: 10, drift: 14, slip: 0.04 },
+};
+// A slipped note comes in this many ticks late and this much quieter.
+export const SLIP = { late: 36, vel: 0.8 };
 
 // Which scale degrees a lead lane's keys and suggested melodies use. Added in rails version 2.
 export const LEAD_SCALES = ["full", "pentatonic"];

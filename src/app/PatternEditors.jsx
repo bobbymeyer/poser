@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { GRIDS, SWINGS, METERS } from "../core/index.js";
+import { GRIDS, SWINGS, METERS, sectionKey } from "../core/index.js";
 import { PAD_NAMES, FACTORY_BY_ID } from "../factory/patterns.js";
 import {
   lanePatterns, linkCount, editPattern, makeUnique, blankPattern, applyEntry, setFill, setLane, libraryFor, stepCount,
   cycleHit, clearHit, notesOf, toggleNote, setNoteLen, setGrid, setPatternBars,
   rotatePattern, lockRhythm, phaseCycles, phasePattern, morphTargets, morphLane, combinePattern, onsetSteps, chanceRhythm, thinPattern, varyPattern, generateFill,
+  heldNotes, restrikePattern, ticksIn,
 } from "../editor/patternOps.js";
 import { engine } from "../audio/engine.js";
 
@@ -88,7 +89,12 @@ function rhythmSources(song, section, laneId) {
 const COMBINE_LABEL = { minus: "Remove where it plays", and: "Keep only where it plays", or: "Add where it plays", gaps: "Add in its gaps", lock: "Move onto its rhythm" };
 
 /** One-click variations of the pattern on screen. `children` adds buttons of the editor's own. `kit` adds a pad to work on. */
-function Variations({ edit, linked, children, sources = [], kit = false, morph = null, pattern = null }) {
+const STRIKE_LABEL = { pulse: "Repeat it", fade: "Repeat, fading", swell: "Repeat, growing", stagger: "Stagger the chord" };
+const HELD_SECONDS = 2;
+
+function Variations({ edit, linked, children, sources = [], kit = false, morph = null, pattern = null, bpm = 120 }) {
+  const [strike, setStrike] = useState("pulse"), [strikeEvery, setStrikeEvery] = useState(480);
+  const minHeld = ticksIn(HELD_SECONDS, bpm), held = pattern ? heldNotes(pattern, minHeld).length : 0;
   const [lock, setLock] = useState(100), [cycle, setCycle] = useState(0);
   const cycles = pattern ? phaseCycles(pattern) : [], cycleNow = cycles.includes(cycle) ? cycle : cycles.at(-1);
   const [morphTo, setMorphTo] = useState("");
@@ -147,6 +153,22 @@ function Variations({ edit, linked, children, sources = [], kit = false, morph =
           <button data-testid="phase-apply" onClick={() => edit((p) => phasePattern(p, cycleNow))}
             title="The rhythm repeats as it is, but the pitches come round sooner, so each time they land on different notes of the rhythm. The pattern is written out until the two line up again (up to 16 bars)">Loop pitches against the rhythm</button>
           <span className="hint">A short pattern becomes a long phrase that does not repeat bar for bar.</span>
+        </div>
+      )}
+      {pattern && pattern.kind !== "drum" && (
+        <div className="pat-tools" data-testid="pat-held">
+          <span className="count">Held notes</span>
+          <select aria-label="How held notes are struck again" data-testid="held-how" value={strike} onChange={(e) => setStrike(e.target.value)}>
+            {Object.entries(STRIKE_LABEL).map(([k, text]) => <option key={k} value={k}>{text}</option>)}
+          </select>
+          <select aria-label="How far apart the strikes are" data-testid="held-every" value={strikeEvery} onChange={(e) => setStrikeEvery(+e.target.value)}>
+            <option value={240}>every half beat</option>
+            <option value={480}>every beat</option>
+            <option value={960}>every two beats</option>
+          </select>
+          <button data-testid="held-apply" disabled={!held} onClick={() => edit((p) => restrikePattern(p, minHeld, strike, strikeEvery))}
+            title={`A note held longer than about ${HELD_SECONDS} seconds at this tempo can sound dead. This cuts each one into repeated notes with a shape to their loudness, or brings a held chord's notes in one after another, lowest first`}>Strike again</button>
+          <span className="hint" data-testid="held-count">{held ? `${held} ${held === 1 ? "note is" : "notes are"} held longer than ${HELD_SECONDS} seconds at ${Math.round(bpm)} BPM.` : `No note here is held longer than ${HELD_SECONDS} seconds.`}</span>
         </div>
       )}
       {morph && (
@@ -310,7 +332,7 @@ export function StepEditor({ song, sectionId, lane, onSong, onPreview, saved = [
         </div>
       ) : <p className="hint">This lane has no pattern. Pick one below.</p>}
       {pattern && <Variations edit={edit} linked={linkCount(song, id) > 1} sources={rhythmSources(song, section, lane.id)}
-        pattern={stored}
+        pattern={stored} bpm={sectionKey(song, section).bpm}
         morph={{ targets: morphTargets(song, sectionId, lane.id, saved), apply: (to) => onSong(morphLane(song, sectionId, lane.id, to)) }} />}
       <p className="hint legend">Rows are chord tones counted up from the bottom of the voicing; rows past the top of the chord wrap up an octave. Click to add a note and drag right to hold it. Click a note to remove it. ⇧ click is louder, ⌥ click is softer. ↑ marks a note played an octave up.{lane.mono?.on ? ` This lane is mono (${lane.mono.priority} note wins), so notes stacked on the same step are filtered at playback.` : ""}</p>
       <Library song={song} lane={lane} slot="main" currentId={id} saved={saved}

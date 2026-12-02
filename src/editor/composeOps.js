@@ -19,7 +19,6 @@ export const DENSITIES = {
   busy: { 240: 10, 480: 3, 720: 1, 960: 0.3 },
 };
 
-/** A seeded random number generator (mulberry32): `next()` gives a number from 0 up to 1. */
 /**
  * Bend a probability by a "chance" setting from 0 to 1. At 0.5 it is left as it is; towards 0 it
  * moves to whichever of 0 and 1 is nearer (the likelier thing always happens); towards 1 it
@@ -31,6 +30,15 @@ export function bend(p, chance = 0.5) {
   return p + (0.5 - p) * (c - 0.5) * 2;
 }
 
+/**
+ * The widest leap a written melody may take, in semitones. A tritone leap is never written,
+ * whatever the setting.
+ */
+export const LEAPS = { fourth: 5, fifth: 7, octave: 12 };
+const TRITONE = 6, LEAP_FROM = 3; // a move of three scale steps or more counts as a leap
+const TRIES = 12; // how many melodies are written before the one that breaks fewest rules is kept
+
+/** A seeded random number generator (mulberry32): `next()` gives a number from 0 up to 1. */
 export function rng(seed) {
   let a = seed >>> 0;
   return () => {
@@ -80,14 +88,20 @@ function context(song, stored, lane) {
     return both?.size ? both : kept;
   };
   const strongUnit = section.meter === "3/4" ? bar : bar / 2;
-  return { bar, len, kLo, kHi, centre: Math.round((kLo + kHi) / 2), kept, degreesAt, strong: (tick) => tick % strongUnit === 0 };
+  // Tendency notes: a degree that sits a semitone from a note of the tonic chord wants to move
+  // onto it. That is the 7th going up to 1 and the 4th going down to 3, in the modes that have them.
+  const tend = new Map();
+  const usable = (d) => !kept || kept.has(d);
+  if (scale[6] === 11 && usable(6) && usable(0)) tend.set(6, 1);
+  if (scale[3] - scale[2] === 1 && usable(3) && usable(2)) tend.set(3, -1);
+  return { bar, len, kLo, kHi, centre: Math.round((kLo + kHi) / 2), kept, degreesAt, pitchOf, tend, strong: (tick) => tick % strongUnit === 0 };
 }
 
 const inChord = (set, k) => !set || set.has(mod(k, 7));
 const inScale = (ctx, k) => !ctx.kept || ctx.kept.has(mod(k, 7));
 
 /** One phrase from nothing: a rhythm in eighths with a breath at the end, then a walk along the scale. */
-function makePhrase(ctx, rand, at, span, lengths) {
+function makePhrase(ctx, rand, at, span, lengths, maxLeap = LEAPS.fifth) {
   // Rhythm. Short and medium notes are likeliest; the phrase stops a beat or two early.
   const end = span - (span > 2 * BEAT ? (rand() < 0.5 ? BEAT : 2 * BEAT) : 0);
   const slots = [];
@@ -112,20 +126,27 @@ function makePhrase(ctx, rand, at, span, lengths) {
       k = near.length ? near[Math.floor(rand() * near.length)] : [0, 1, -1, 2, -2].map((d) => ctx.centre + d).find((c) => inScale(ctx, c)) ?? ctx.centre;
     } else {
       const rising = slot.t < span / 2;
-      const weightOf = (must, repeats = false) => (s) => {
+      const afterLeap = Math.abs(prevStep) >= LEAP_FROM, pull = ctx.tend.get(mod(k, 7));
+      const weightOf = (must, repeats = false, strict = false) => (s) => {
         const to = k + s;
         if (to < ctx.kLo || to > ctx.kHi || !inScale(ctx, to)) return 0;
+        const size = Math.abs(ctx.pitchOf(to) - ctx.pitchOf(k));
+        if (size > maxLeap || size === TRITONE) return 0;
         const chordTone = inChord(set, to);
         if (must && !chordTone) return 0;
-        let w = [1.5, 6, 3, 1.2, 0.8][Math.abs(s)];
+        // The strict pass holds the rules: a leap is answered by a step back, and a tendency note resolves.
+        if (strict && afterLeap && !((s > 0) !== (prevStep > 0) && s && Math.abs(s) <= 2)) return 0;
+        if (strict && pull && !afterLeap && s !== pull) return 0;
+        let w = [1.5, 6, 3, 1.2, 0.8, 0.4, 0.3, 0.5][Math.abs(s)];
+        if (pull) w *= s === pull ? 4 : 0.5;
         if (s === 0 && prevStep === 0 && !repeats) return 0;
         if (s && (s > 0) === rising) w *= 1.5;
         if (Math.abs(to - ctx.centre) > 4 && Math.abs(to - ctx.centre) > Math.abs(k - ctx.centre)) w *= 0.4;
         if (Math.abs(prevStep) >= 3 && s) w *= (s > 0) !== (prevStep > 0) && Math.abs(s) <= 2 ? 3 : 0.3;
         return w;
       };
-      const steps = [-4, -3, -2, -1, 0, 1, 2, 3, 4];
-      const step = weighted(rand, steps, weightOf(anchored)) ?? weighted(rand, steps, weightOf(anchored, true)) ?? weighted(rand, steps, weightOf(false, true)) ?? 0;
+      const steps = maxLeap > LEAPS.fifth ? [-7, -6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7] : [-4, -3, -2, -1, 0, 1, 2, 3, 4];
+      const step = weighted(rand, steps, weightOf(anchored, false, true)) ?? weighted(rand, steps, weightOf(anchored)) ?? weighted(rand, steps, weightOf(anchored, true)) ?? weighted(rand, steps, weightOf(false, true)) ?? 0;
       k += step;
       prevStep = step;
     }
@@ -240,18 +261,111 @@ const store = (ctx, notes) => notes
   }));
 
 /**
+ * The melody rules broken on arriving at note `i` of `line` (abstract notes in time order).
+ * Notes a beat or more apart are taken as separate phrases: between them only a move wider
+ * than an octave counts.
+ * @returns rule names: "wide" (a leap over `maxLeap` semitones), "tritone", "leap" (a leap not
+ *   answered by a step the other way), "tendency" (a 7th or 4th left unresolved)
+ */
+function faultsAt(ctx, line, i, maxLeap) {
+  if (i < 1 || i >= line.length) return [];
+  const a = line[i - 1], b = line[i], s = b.k - a.k, out = [];
+  const size = Math.abs(ctx.pitchOf(b.k) + (b.acc || 0) - ctx.pitchOf(a.k) - (a.acc || 0));
+  if (b.t - (a.t + a.len) >= BEAT) return size > 12 ? ["wide"] : out;
+  if (size > maxLeap) out.push("wide");
+  else if (size === TRITONE) out.push("tritone");
+  const before = i > 1 && a.t - (line[i - 2].t + line[i - 2].len) < BEAT ? a.k - line[i - 2].k : 0;
+  if (Math.abs(before) >= LEAP_FROM) {
+    if (!(s && (s > 0) !== (before > 0) && Math.abs(s) <= 2)) out.push("leap");
+  } else {
+    const pull = a.acc ? undefined : ctx.tend.get(mod(a.k, 7));
+    if (pull && s !== pull) out.push("tendency");
+  }
+  return out;
+}
+
+const faults = (ctx, notes, maxLeap) => {
+  const line = [...notes].sort((a, b) => a.t - b.t);
+  return line.flatMap((n, i) => faultsAt(ctx, line, i, maxLeap).map((rule) => ({ at: n.t, rule })));
+};
+
+/**
+ * Mend a written melody: where a rule is broken, move one note to the nearest pitch that breaks
+ * fewer rules there and in the two notes after. A strong, long or last note that was a chord tone stays one, the
+ * last note moves only if nothing else helps, and notes before `from` (the user's own) are never moved.
+ * @returns `{ notes, moved }`: the notes in time order and how many were moved
+ */
+function mend(ctx, notes, maxLeap, from = 0) {
+  const line = [...notes].sort((a, b) => a.t - b.t).map((n) => ({ ...n }));
+  const around = (i) => [i, i + 1, i + 2].reduce((sum, j) => sum + faultsAt(ctx, line, j, maxLeap).length, 0);
+  let moved = 0;
+  for (let pass = 0; pass < 3; pass++) {
+    let changed = false;
+    for (let i = 1; i < line.length; i++) {
+      if (!faultsAt(ctx, line, i, maxLeap).length) continue;
+      // Move the note at fault, or the one before it when that one is free to move and this one is not.
+      // The last note is where the cadence put it, so it moves only when the note before it cannot help.
+      for (const at of i === line.length - 1 ? [i - 1, i] : [i, i - 1]) {
+        if (at < Math.max(1, from)) continue;
+        const note = line[at], was = note.k, set = ctx.degreesAt(note.t);
+        // Only the notes the writer anchors (strong beats, long notes, the last note) must stay chord tones.
+        const chordTone = inChord(set, was) && (at === line.length - 1 || ctx.strong(note.t) || note.len >= 3 * EIGHTH);
+        let bestK = was, least = around(at);
+        for (const d of [1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7, -7]) {
+          const k = was + d;
+          if (k < ctx.kLo || k > ctx.kHi || !inScale(ctx, k) || (chordTone && !inChord(set, k))) continue;
+          note.k = k;
+          const n = around(at);
+          if (n < least) { least = n; bestK = k; }
+        }
+        note.k = bestK;
+        if (bestK !== was) { note.acc = 0; moved++; changed = true; break; }
+      }
+    }
+    if (!changed) break;
+  }
+  return { notes: line, moved };
+}
+
+/**
+ * Write several melodies from one seed, mend each, and keep the one left breaking fewest rules;
+ * between equals, the one that needed least mending. `from` is how many leading notes are the user's.
+ */
+function best(ctx, seed, maxLeap, write, from = 0) {
+  let kept = null, least = Infinity;
+  for (let i = 0; i < TRIES && least > 0; i++) {
+    const { notes, moved } = mend(ctx, write(rng((seed + Math.imul(i, 0x9e3779b9)) >>> 0)), maxLeap, from);
+    const score = faults(ctx, notes, maxLeap).length * 1000 + moved;
+    if (score < least) { kept = notes; least = score; }
+  }
+  return kept;
+}
+
+const abstract = (notes, at = 0) => notes.map((n) => ({ t: n.start - at, len: n.len, k: n.oct * 7 + n.deg - 1, acc: n.acc || 0, vel: n.vel }));
+
+/**
+ * The places where lead notes break the melody rules `suggestMelody` writes by, as `{ at, rule }`: see `faultsAt`.
+ * `leap` is a key of `LEAPS`. Ticks are relative to the section.
+ */
+export function melodyFaults(song, section, lane, notes, { leap = "fifth" } = {}) {
+  return faults(context(song, section, lane), abstract(notes), LEAPS[leap] ?? LEAPS.fifth);
+}
+
+/**
  * A melody for a whole section, written against its chords. Phrases are two bars (one bar in a
  * section shorter than four). `density` is a key of `DENSITIES`.
  * @returns lead notes `{ start, len, deg, acc, oct, vel }` without a pass
  */
-export function suggestMelody(song, section, lane, seed, { density = "medium" } = {}) {
-  const ctx = context(song, section, lane), rand = rng(seed);
+export function suggestMelody(song, section, lane, seed, { density = "medium", leap = "fifth" } = {}) {
+  const ctx = context(song, section, lane), maxLeap = LEAPS[leap] ?? LEAPS.fifth;
   const span = (section.bars >= 4 ? 2 : 1) * ctx.bar, count = Math.ceil(ctx.len / span);
-  const first = makePhrase(ctx, rand, 0, Math.min(span, ctx.len), DENSITIES[density] ?? DENSITIES.medium);
-  const rest = develop(ctx, first, 0, span, count, rand);
-  // With only one phrase in the section, that phrase gets the cadence.
-  const opening = count === 1 ? cadence(ctx, first, 0, ctx.len) : first;
-  return store(ctx, [...opening, ...rest]);
+  return store(ctx, best(ctx, seed, maxLeap, (rand) => {
+    const first = makePhrase(ctx, rand, 0, Math.min(span, ctx.len), DENSITIES[density] ?? DENSITIES.medium, maxLeap);
+    const rest = develop(ctx, first, 0, span, count, rand);
+    // With only one phrase in the section, that phrase gets the cadence.
+    const opening = count === 1 ? cadence(ctx, first, 0, ctx.len) : first;
+    return [...opening, ...rest];
+  }));
 }
 
 /**
@@ -271,15 +385,17 @@ export function motifSpan(section, motif) {
  * @param motif lead notes the user chose, at least one
  * @returns lead notes without a pass, all starting at or after `motifSpan(...).fillFrom`; empty if no room is left
  */
-export function developMotif(song, section, lane, motif, seed) {
+export function developMotif(song, section, lane, motif, seed, { leap = "fifth" } = {}) {
   if (!motif.length) return [];
-  const ctx = context(song, section, lane), rand = rng(seed);
+  const ctx = context(song, section, lane);
   const { at, span } = motifSpan(section, motif);
   const count = Math.ceil((ctx.len - at) / span);
   if (count < 2) return [];
-  const first = [...motif].sort((a, b) => a.start - b.start)
-    .map((n) => ({ t: n.start - at, len: n.len, k: n.oct * 7 + n.deg - 1, acc: n.acc || 0, vel: n.vel }));
-  return store(ctx, develop(ctx, first, at, span, count, rand));
+  const first = abstract([...motif].sort((a, b) => a.start - b.start), at);
+  // The motif is the user's and is judged with what follows it, so the first return joins it well.
+  const whole = first.map((n) => ({ ...n, t: at + n.t }));
+  const kept = best(ctx, seed, LEAPS[leap] ?? LEAPS.fifth, (rand) => [...whole, ...develop(ctx, first, at, span, count, rand)], whole.length);
+  return store(ctx, kept.slice(whole.length));
 }
 
 // ---- list operations, in the shape `editLead` takes

@@ -136,11 +136,13 @@ export function SoundPanel({ song, lane, onSong }) {
             <option value="offbeat">Offbeat</option>
           </select>
         </label>
-        <label title="Plays this lane a little loosely: small shifts in timing and velocity, the same on every playback, in the bounce and in the MIDI file. The notes themselves are not changed">Feel
-          <select aria-label="Feel" value={lane.feel ?? "exact"} onChange={(e) => onSong(setFeel(song, lane.id, e.target.value))}>
+        <label title="Plays this lane a little loosely: small shifts in timing and velocity, the same on every playback, in the bounce and in the MIDI file. Drifting also wanders slowly ahead of and behind the beat over a few bars. Live adds a rare note that comes in late or is left out, never one on the beat. The notes themselves are not changed">Feel
+          <select aria-label="Feel" data-testid="feel" value={lane.feel ?? "exact"} onChange={(e) => onSong(setFeel(song, lane.id, e.target.value))}>
             <option value="exact">Exact</option>
             <option value="light">Light</option>
             <option value="loose">Loose</option>
+            <option value="drifting">Drifting</option>
+            <option value="live">Live</option>
           </select>
         </label>
         {!kit && lane.mono && (
