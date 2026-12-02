@@ -5,9 +5,11 @@ import { FORMAT_VERSION, RAILS_VERSION, METERS } from "../core/rails.js";
 import { FACTORY_BY_ID, DEFAULT_PADS } from "../factory/patterns.js";
 import starter from "../factory/starter.song.json";
 
+// `hash` is the name songs know the built-in sounds by. It was the digest of the first
+// file shipped and is kept as it is, so songs made since then still find the built-in set.
 export const FACTORY_SOUNDFONT = {
   hash: "sha256:e2ed326ff44d15f78f2fdc72403b6fa6b77ee7266d3aad0d2198bc95797bc66c",
-  name: "GeneralUser GS",
+  name: "Built-in sounds",
 };
 
 const newId = (prefix) => `${prefix}_${Math.random().toString(36).slice(2, 8)}`;
