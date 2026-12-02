@@ -18,7 +18,7 @@ button, input, select { font: inherit; color: inherit; }
 :focus-visible { outline: 3px solid var(--flash); outline-offset: 2px; }
 
 /* paper surfaces carry dark ink */
-.chead, .chord-menu, .dialog, .problem, .lock { --ink: #0B0B0D; --muted: #55555C; --line: #D5D5DA; color: var(--ink); }
+.chead, .chord-menu, .dialog, .problem, .lock, .song-chords { --ink: #0B0B0D; --muted: #55555C; --line: #D5D5DA; color: var(--ink); }
 
 /* ---- buttons: white parallelograms with a hard shadow */
 button { cursor: pointer; background: var(--paper); color: #0B0B0D; border: 2px solid #0B0B0D; border-radius: 0; padding: 5px 13px; font-weight: 700; transform: skewX(var(--skew)); box-shadow: 3px 3px 0 var(--red); transition: transform .08s, box-shadow .08s, background .08s; }
@@ -79,6 +79,14 @@ input[type=checkbox] { accent-color: var(--red); width: 16px; height: 16px; }
 button.big { padding: 6px 30px 7px; font-size: 26px; background: #0B0B0D; color: #fff; border: 3px solid #fff; box-shadow: 5px 5px 0 #0B0B0D; transform: skewX(var(--skew)) rotate(-2deg); position: relative; }
 button.big:hover:not(:disabled) { background: #fff; color: var(--red); border-color: #0B0B0D; box-shadow: 5px 5px 0 #0B0B0D; transform: skewX(var(--skew)) rotate(-2deg) scale(1.04); }
 button.big:active:not(:disabled) { transform: skewX(var(--skew)) rotate(-2deg) translate(3px, 3px); box-shadow: 2px 2px 0 #0B0B0D; }
+
+/* ---- the song's own chords */
+.song-chords { display: flex; gap: 18px; align-items: flex-start; background: #fff; border: 2px solid #0B0B0D; border-left: 10px solid var(--red); box-shadow: 5px 5px 0 var(--steel); padding: 10px 14px 12px; margin: 0 8px 18px 2px; max-width: 980px; position: relative; z-index: 3; }
+.song-chords.empty { align-items: center; }
+.song-chords > b, .sc-side b { font: 20px/1.05 var(--display); letter-spacing: .03em; text-transform: uppercase; white-space: nowrap; }
+.sc-side { display: flex; flex-direction: column; gap: 4px; flex: 0 0 132px; padding-top: 4px; }
+.sc-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+@media (max-width: 760px) { .song-chords { flex-direction: column; gap: 8px; } .sc-side { flex: none; } }
 
 /* ---- the grid */
 .compose { padding: 20px 24px 0; }

@@ -1,6 +1,6 @@
 {
  "format": "song",
- "format_version": 3,
+ "format_version": 4,
  "rails_version": 1,
  "id": "prj_starter",
  "title": "Starter song",

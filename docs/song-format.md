@@ -22,6 +22,7 @@ One JSON document per project, stored in IndexedDB and exported as `.song.json`.
 | `lanes` | Song-wide lanes: instrument, zones, mixer, mono/poly, register |
 | `patterns` | Pattern library for this project, so the file is self-contained |
 | `tonic`, `mode`, `bpm` | The song's key and tempo. Every section follows them |
+| `progression` | Optional. The song's chord progression: `{ bars, chords }`, `bars` of 4/4 (1-16) and chords in the same form a section holds. Sections follow it unless they have `own_chords` |
 | `sections` | Section definitions: meter, chords, clips, and the section's changes to the song's key and tempo |
 | `arrangement` | Ordered instances: `{ id, section, leads }`, plus optional `density`, `activity`, `dynamics`, `intensity` and `register` |
 
@@ -56,6 +57,7 @@ MIDI port names are machine-specific. On import, a port that isn't found shows "
 | `mode` | Optional. A mode of its own for this section; absent means the song's mode |
 | `tempo` | Optional. `{ unit, by }` with `unit` `bpm` or `percent`: the section plays at the song's BPM plus `by`, or changed by `by` percent. The result is held between 20 and 300 |
 | `ramp_to_next` | Tempo ramp into the next section |
+| `own_chords` | Optional. True when the section has chords of its own. Without it, in a song with a `progression`, the section's `chords` are that progression laid out over its length, round and round, and are rewritten whenever the progression or the section's length changes |
 | `chords` | `{ start, len, chord }`, plus optional `quality` (`maj` or `min`, the `!` override), `ext` (7 or 9), `sus`, `add9`, `inv` (0-2). `chord` is `I`-`VII`, a borrowed ID, or `rest`. Case is derived from the mode and not stored |
 | `clips` | Per lane: `{ pattern, start, len }`. Clips that share a `pattern` ID are linked. Make unique clones the pattern |
 
@@ -112,6 +114,7 @@ Optional. The song's `pools` maps `A`, `B` and `C` to lists of scale degrees 1-7
 | 1 | First format | |
 | 2 | Degree chord IDs are always upper case (`VI`, not `vi`). Optional `bank` on SoundFont instruments | Lower-case degree IDs are upper-cased. Lower-case `iv`, the borrowed minor iv, is left alone |
 | 3 | Key and tempo are the song's (`tonic`, `mode`, `bpm`). A section stores only `transpose`, `mode` and `tempo` | The song takes the key and tempo of its first section. Every section's `tonic`, `mode` and `bpm` become a `transpose` (the nearest way round), a `mode` if it differs, and a `tempo` in BPM if it differs. Nothing sounds different |
+| 4 | The song can hold a chord `progression`; a section can be marked `own_chords` | Only the version number changes. An older song has no progression, so every section keeps the chords it has |
 - `rails_version` increments when allowed-ID lists grow. Version 2 added the lane `feel` presets and `lead_scale`; a song is stamped 2 when a lane first takes either. Version 3 added the instance `density`, `activity`, `dynamics` and `register`; a song is stamped 3 when any of them is first set. Version 4 added `pools` and the section `pool`; a song is stamped 4 when either is first set. Version 5 added the lane `accent`. Version 6 added the `drifting` and `live` feels; a song is stamped 6 when a lane first takes one. Version 7 added the lane `hold` and the section `variant_of`. Version 8 added the instance `intensity`. A file with a higher version than the app reports "uses options from a newer version" and opens read-only.
 - Validate on import against a JSON Schema ([json-schema.org](https://json-schema.org/)) with a validator such as [Ajv](https://ajv.js.org/). Reject unknown IDs and report which field failed.
 

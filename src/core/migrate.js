@@ -29,6 +29,11 @@ const MIGRATIONS = {
     const { format, format_version, rails_version, id, title, ...others } = song;
     return { format, format_version: 3, rails_version, id, title, tonic, mode, bpm, ...others, sections };
   },
+  // 3 -> 4: the song can hold a chord progression that sections follow. An older song has
+  // none, so every section simply keeps the chords it has. Nothing sounds different.
+  3(song) {
+    return { ...song, format_version: 4 };
+  },
 };
 
 /** @returns `{ song, from }` where `from` is the version the file arrived in. Never mutates. */

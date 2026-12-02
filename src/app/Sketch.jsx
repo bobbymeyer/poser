@@ -6,9 +6,10 @@ import { useRef, useState } from "react";
 import { METERS, DEGREES, BORROWED, resolveChord, resolveChords, keyed } from "../core/index.js";
 import { setBars } from "../editor/patternOps.js";
 import { textureGrid } from "../editor/textureOps.js";
-import { setTranspose } from "../editor/keyOps.js";
+import { setTranspose, setSectionTempo } from "../editor/keyOps.js";
+import { asSection, follows, retile, setProgression, setOwnChords, followSong, adoptProgression } from "../editor/progressionOps.js";
 import { setChord, setOptions, removeAt, append, moveBoundary, visibleCount, defaultLength, sectionLength, BEAT } from "../editor/chordOps.js";
-import { rerollChords } from "../editor/generate.js";
+import { rerollChords, rerollProgression } from "../editor/generate.js";
 
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 const pretty = (id) => id.replace("b", "♭").replace("#", "♯");
@@ -90,46 +91,93 @@ function ChordMenu({ chords, index, len, context, bar, onChords, onClose }) {
   );
 }
 
-/** The open section head: its chords, its length and key, and what can be done with it. */
-function OpenHead({ song, info, index, ops, count }) {
-  const sid = info.sectionId, stored = song.sections[sid], sec = keyed(song, stored);
-  const len = sectionLength(stored), bar = METERS[stored.meter].barTicks;
+/** A row of chord blocks; clicking one opens the menu that changes it. `stored` is a section, or the song's progression standing in as one. */
+function ChordStrip({ song, stored, onChords, testid }) {
+  const sec = keyed(song, stored), len = sectionLength(stored), bar = METERS[stored.meter].barTicks;
   const context = { tonic: sec.tonic, mode: sec.mode, minorDominant: !!song.settings.minor_dominant };
   const blocks = resolveChords(song, stored).filter((b) => b.start < len);
   const shown = stored.chords.slice(0, visibleCount(stored.chords, len));
   const [menu, setMenu] = useState(null);
   const at = menu !== null && menu < shown.length ? menu : null;
-  const setChords = (chords) => ops.apply((s) => withStored(s, sid, { chords }));
   const full = shown.length > 0 && shown.at(-1).start + shown.at(-1).len >= len;
-  const t = stored.transpose || 0;
+  return (
+    <div className="oh-chords" data-testid={testid}>
+      <div className="chord-strip">
+        {blocks.map((b, i) => (
+          <button key={i} data-testid="c-chord" style={{ flex: `${b.end - b.start} 1 0` }}
+            className={`cblock${at === i ? " on" : ""}${b.chord ? "" : " rest"}`} aria-expanded={at === i}
+            onClick={() => setMenu(at === i ? null : i)}>
+            <b>{b.chord ? b.chord.numeral : "–"}</b><span>{b.chord ? b.chord.name : "rest"}</span>
+          </button>
+        ))}
+        {!full && <button className="cblock add" data-testid="c-chord-add" style={{ flex: `${Math.max(bar, len - (shown.at(-1) ? shown.at(-1).start + shown.at(-1).len : 0))} 1 0` }}
+          onClick={() => { onChords(append(stored.chords, len, "I", defaultLength(stored))); setMenu(shown.length); }}>+ chord</button>}
+      </div>
+      {at !== null && <ChordMenu chords={stored.chords} index={at} len={len} context={context} bar={bar} onChords={onChords} onClose={() => setMenu(null)} />}
+    </div>
+  );
+}
+
+/** The song's own chords, above the grid. Sections follow them unless they have their own. */
+function SongChords({ song, cur, ops }) {
+  const prog = song.progression;
+  if (!prog) return (
+    <div className="song-chords empty" data-testid="song-chords">
+      <b>Song chords</b>
+      <button data-testid="prog-adopt" onClick={() => ops.apply((s) => adoptProgression(s, cur.sectionId))}
+        title="Sections with these chords will follow the song from now on; the others keep their own">Use {cur.name}'s chords for the song</button>
+    </div>
+  );
+  const n = Object.keys(song.sections).filter((sid) => follows(song, sid)).length;
+  return (
+    <div className="song-chords" data-testid="song-chords">
+      <div className="sc-side">
+        <b>Song chords</b>
+        <span className="hint" data-testid="prog-followers">{n ? `${plural(n, "section")} ${n === 1 ? "follows" : "follow"} these` : "No section follows these"}</span>
+      </div>
+      <div className="sc-main">
+        <ChordStrip key="song" song={song} stored={asSection(prog)} testid="prog-chords" onChords={(chords) => ops.apply((s) => setProgression(s, { chords }))} />
+        <div className="oh-row small">
+          <button data-testid="prog-again" onClick={() => ops.apply((s) => rerollProgression(s, newSeed()))}
+            title="Different chords for the song. Sections that follow them get a melody rewritten to fit">↻ Other chords</button>
+          <span className="stepper" title="How long the progression is before it comes round again">
+            <button aria-label="Shorter progression" disabled={prog.bars <= 1} onClick={() => ops.apply((s) => setProgression(s, { bars: prog.bars - 1 }))}>−</button>
+            <span className="mono" data-testid="prog-bars">{plural(prog.bars, "bar")}</span>
+            <button aria-label="Longer progression" disabled={prog.bars >= 16} onClick={() => ops.apply((s) => setProgression(s, { bars: prog.bars + 1 }))}>+</button>
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The open section head: its chords, its length, key and tempo, and what can be done with it. */
+function OpenHead({ song, info, index, ops, count }) {
+  const sid = info.sectionId, stored = song.sections[sid], sec = keyed(song, stored);
+  const t = stored.transpose || 0, by = stored.tempo?.unit === "bpm" ? stored.tempo.by : Math.round(sec.bpm - song.bpm);
+  const following = follows(song, sid);
   return (
     <div className="open-head" data-testid="open-head" onPointerDown={(e) => e.stopPropagation()}>
-      <div className="oh-chords" data-testid="c-chords">
-        <div className="chord-strip">
-          {blocks.map((b, i) => (
-            <button key={i} data-testid="c-chord" style={{ flex: `${b.end - b.start} 1 0` }}
-              className={`cblock${at === i ? " on" : ""}${b.chord ? "" : " rest"}`} aria-expanded={at === i}
-              onClick={() => setMenu(at === i ? null : i)}>
-              <b>{b.chord ? b.chord.numeral : "–"}</b><span>{b.chord ? b.chord.name : "rest"}</span>
-            </button>
-          ))}
-          {!full && <button className="cblock add" data-testid="c-chord-add" style={{ flex: `${Math.max(bar, len - (shown.at(-1) ? shown.at(-1).start + shown.at(-1).len : 0))} 1 0` }}
-            onClick={() => { setChords(append(stored.chords, len, "I", defaultLength(stored))); setMenu(shown.length); }}>+ chord</button>}
-        </div>
-        {at !== null && <ChordMenu chords={stored.chords} index={at} len={len} context={context} bar={bar} onChords={setChords} onClose={() => setMenu(null)} />}
-      </div>
+      <ChordStrip key={sid} song={song} stored={stored} testid="c-chords" onChords={(chords) => ops.apply((s) => setOwnChords(s, sid, chords))} />
       <div className="oh-row small">
-        <button data-testid="chords-again" onClick={() => { setMenu(null); ops.apply((s) => rerollChords(s, sid, newSeed())); }}
-          title="Different chords for this section, with a melody rewritten to fit them">↻ Other chords</button>
+        <button data-testid="chords-again" onClick={() => ops.apply((s) => rerollChords(s, sid, newSeed()))}
+          title="Different chords for this section alone, with a melody rewritten to fit them">↻ Other chords</button>
+        {song.progression && !following && <button data-testid="follow-song" onClick={() => ops.apply((s) => followSong(s, sid))}
+          title="Drop this section's own chords and follow the song's again">Use song chords</button>}
         <span className="stepper" title="How long the section is">
-          <button aria-label="Fewer bars" disabled={stored.bars <= 1} onClick={() => ops.apply((s) => setBars(s, sid, stored.bars - 1))}>−</button>
+          <button aria-label="Fewer bars" disabled={stored.bars <= 1} onClick={() => ops.apply((s) => retile(setBars(s, sid, stored.bars - 1)))}>−</button>
           <span className="mono" data-testid="c-bars">{plural(stored.bars, "bar")}</span>
-          <button aria-label="More bars" disabled={stored.bars >= 64} onClick={() => ops.apply((s) => setBars(s, sid, stored.bars + 1))}>+</button>
+          <button aria-label="More bars" disabled={stored.bars >= 64} onClick={() => ops.apply((s) => retile(setBars(s, sid, stored.bars + 1)))}>+</button>
         </span>
         <span className="stepper" title="Move this section up or down from the song's key, in semitones">
           <button aria-label="Section down a semitone" disabled={t <= -11} onClick={() => ops.apply((s) => setTranspose(s, sid, t - 1))}>−</button>
           <span className={`mono${t ? " amber" : ""}`} data-testid="c-key">{pretty(sec.tonic)} {cap(sec.mode)}{t ? ` (${t > 0 ? "+" : ""}${t})` : ""}</span>
           <button aria-label="Section up a semitone" disabled={t >= 11} onClick={() => ops.apply((s) => setTranspose(s, sid, t + 1))}>+</button>
+        </span>
+        <span className="stepper" title="Make this section faster or slower than the song, in BPM">
+          <button aria-label="Section slower" disabled={sec.bpm <= 20 || by <= -90} onClick={() => ops.apply((s) => setSectionTempo(s, sid, by - 2))}>−</button>
+          <span className={`mono${by ? " amber" : ""}`} data-testid="c-bpm">{Math.round(sec.bpm)} bpm{by ? ` (${by > 0 ? "+" : ""}${by})` : ""}</span>
+          <button aria-label="Section faster" disabled={sec.bpm >= 300} onClick={() => ops.apply((s) => setSectionTempo(s, sid, by + 2))}>+</button>
         </span>
         <span className="spacer" />
         <button onClick={ops.duplicate} title="Play this section again straight after">Repeat</button>
@@ -137,6 +185,9 @@ function OpenHead({ song, info, index, ops, count }) {
         <button aria-label="Move later" disabled={index === count - 1} onClick={() => ops.move(index, index + 1)}>▶</button>
         <button disabled={count < 2} onClick={ops.remove}>Delete</button>
       </div>
+      {song.progression && <span className="hint" data-testid="c-follow">{following
+        ? "Follows the song's chords. Change one here and this section goes its own way."
+        : "Has chords of its own."}</span>}
       {info.count > 1 && <span className="hint">This section plays {info.count} times. Its chords are shared; how much and how hard each part plays is set each time.</span>}
     </div>
   );
@@ -160,6 +211,7 @@ export function Sketch({ song, infos, active, playing, ops }) {
   };
   return (
     <div className="compose" data-testid="sketch">
+      <SongChords song={song} cur={cur} ops={ops} />
       <div className="cgrid-scroll">
         <div className="cgrid" style={{ gridTemplateColumns: columns }} ref={row}>
           <div className="crow-label corner">
@@ -190,6 +242,8 @@ export function Sketch({ song, infos, active, playing, ops }) {
                     <div className="chead-meta">
                       <span className="hint">{plural(x.bars, "bar")}</span>
                       {x.keyChanged && <span className="kchip amber">{pretty(x.tonic)} {cap(x.mode)}</span>}
+                      {stored.tempo && <span className="kchip amber">{Math.round(keyed(song, stored).bpm)} bpm</span>}
+                      {song.progression && stored.own_chords && <span className="kchip" title="This section has chords of its own">own</span>}
                     </div>
                     <div className="chead-chords mono">{chords.length ? chords.join(" ") : "no chords"}</div>
                   </>}
