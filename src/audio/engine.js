@@ -7,7 +7,34 @@ import { resolveChord, bassVoicing, nearestVoicing } from "../core/index.js";
 import { FACTORY_SOUNDFONT } from "../editor/template.js";
 import { getSoundFont, storeSoundFont } from "../storage/db.js";
 
-const FACTORY_URL = () => new URL("soundfonts/default.sf3", document.baseURI);
+// The factory SoundFont comes in two cuts of the same file (see tools/trim-soundfont.mjs).
+// The basic one is small and loads first, so the first note is not kept waiting; the full
+// one loads behind it and takes its place.
+const BASIC_URL = () => new URL("soundfonts/basic.sf2", document.baseURI);
+const FACTORY_URL = () => new URL("soundfonts/full.sf2", document.baseURI);
+const BASIC_PROGRAMS = { bass: 33, comp: 27 }, BASIC_DEFAULT = 4;
+let fullFont = false;
+/** The program a lane plays: its own, or the nearest the basic set has while that is all there is. */
+const programOf = (lane) => {
+  const ins = lane.instrument;
+  if (fullFont || ins.drums || ins.sf !== FACTORY_SOUNDFONT.hash) return ins.program;
+  return BASIC_PROGRAMS[lane.role] ?? BASIC_DEFAULT;
+};
+
+async function loadFull() {
+  try {
+    const buf = await fetchDefaultSoundFont(FACTORY_URL());
+    if (!buf) throw new Error("the full factory SoundFont is missing");
+    await loadSoundFont(audio.synth, buf);
+    for (let i = 0; i < 50 && !audio.synth.presetList.some((p) => p.program === 89 && !p.bankMSB); i++) await sleep(100);
+    fonts.set(FACTORY_SOUNDFONT.hash, describe(audio.synth.presetList.filter((p) => p.bankMSB < 64 || p.isGMGSDrum), 0));
+    fullFont = true;
+    player?.reroute();
+  } catch (err) {
+    console.error(err); // the basic set keeps playing
+  }
+  notify();
+}
 const listeners = new Set();
 let audio = null, player = null, starting = null, song = null, wantPlay = false, wantLoop = true;
 let viewOffset = 0, viewLen = Infinity, wantCountIn = null, midiAccess = null;
@@ -71,6 +98,8 @@ export const engine = {
   /** Bumps on every change a screen might care about. */
   version: 0,
   error: "",
+  /** False while only the basic set of sounds has arrived. */
+  get fullSounds() { return fullFont; },
   subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
 
   /** Call from a click or key press. Safe to call repeatedly. */
@@ -79,15 +108,16 @@ export const engine = {
       setStatus("loading");
       try {
         audio = await createSynth();
-        const buf = await fetchDefaultSoundFont(FACTORY_URL());
+        const buf = await fetchDefaultSoundFont(BASIC_URL());
         if (!buf) throw new Error("the factory SoundFont is missing");
         await loadSoundFont(audio.synth, buf);
         for (let i = 0; i < 50 && !audio.synth.presetList.length; i++) await sleep(100);
         fonts.set(FACTORY_SOUNDFONT.hash, describe(audio.synth.presetList, 0));
-        player = createPlayer(audio, { onEnd: () => { wantPlay = false; notify(); }, bankOf });
+        player = createPlayer(audio, { onEnd: () => { wantPlay = false; notify(); }, bankOf, programOf });
         player.setMidi(midiAccess, false);
         if (song) player.load(song);
         setStatus("ready");
+        loadFull();
         syncBanks();
         if (wantPlay) engine.play({ loop: wantLoop, countIn: wantCountIn });
       } catch (err) {

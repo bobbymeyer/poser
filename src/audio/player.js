@@ -6,7 +6,7 @@ import { resolveSong, audibleLanes, assignChannels } from "../core/index.js";
 const TICK_MS = 25, HORIZON = 0.12, START_DELAY = 0.1;
 const FALLBACK_PROGRAM = 80; // for MIDI-out lanes auditioned on the soundfont
 
-export function createPlayer({ ctx, synth, master }, { onEnd, bankOf = () => 0 } = {}) {
+export function createPlayer({ ctx, synth, master }, { onEnd, bankOf = () => 0, programOf = (lane) => lane.instrument.program } = {}) {
   const timer = new Worker(URL.createObjectURL(new Blob([`
     let id = null;
     onmessage = (e) => { clearInterval(id); id = null; if (e.data > 0) id = setInterval(() => postMessage(0), e.data); };`],
@@ -39,7 +39,7 @@ export function createPlayer({ ctx, synth, master }, { onEnd, bankOf = () => 0 }
       } else r.note = `SoundFont · program ${ins.program}${ins.drums ? " · drums" : ""}`;
       if (r.out === "synth") {
         synth.controllerChange(ch, 0, ins.backend === "midi" ? 0 : Math.min(127, bankOf(lane) + (ins.bank || 0)));
-        synth.programChange(ch, ins.program ?? (ch === 9 ? 0 : FALLBACK_PROGRAM));
+        synth.programChange(ch, programOf(lane) ?? (ch === 9 ? 0 : FALLBACK_PROGRAM));
         synth.controllerChange(ch, 7, lane.volume);
         synth.controllerChange(ch, 10, lane.pan);
       } else if (r.out === "midi") {

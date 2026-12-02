@@ -29,7 +29,7 @@ npm run dev
 
 Open the printed URL for the app. `/player/` (phase 1 test page) and `/spike/` (phase 0) are still there. Run the unit tests with `npm test`.
 
-The factory SoundFont, GeneralUser GS, ships in `public/soundfonts/` with its license.
+The built-in sounds ship in `public/soundfonts/` as two cuts of one SoundFont: `basic.sf2` (drums, bass, electric piano, guitar; about 1.3 MB) loads first, and `full.sf2` (every instrument the styles use; about 5 MB) loads behind it and takes over. `tools/trim-soundfont.mjs` makes both from the source file; see `public/soundfonts/README.txt` for where that came from.
 
 ## Phase 2 app (`src/app/`, `src/editor/`, `src/storage/`)
 

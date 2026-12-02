@@ -213,11 +213,11 @@ async function startAudio() {
     setStatus("audioStatus", "Audio running. Looking for a SoundFont…");
     let buf = null;
     try {
-      const res = await fetch(new URL("../soundfonts/default.sf3", location.href));
+      const res = await fetch(new URL("../soundfonts/full.sf2", location.href));
       const type = res.headers.get("content-type") || "";
       if (res.ok && !type.includes("text/html")) buf = await res.arrayBuffer();
     } catch {}
-    if (buf) await loadSoundFont(buf, "default.sf3");
+    if (buf) await loadSoundFont(buf, "full.sf2");
     else {
       $("sfRow").hidden = false;
       setStatus("audioStatus", "Audio running. No default SoundFont found: choose a .sf2 or .sf3 file.", "bad");

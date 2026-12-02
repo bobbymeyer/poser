@@ -283,7 +283,7 @@ export default function App() {
   return (
     <div className="app" onPointerDown={() => engine.start()}>
       <header className="top">
-        <strong className="brand">Layered</strong>
+        <strong className="brand" aria-label="Layered">{[..."Layered"].map((ch, i) => <span key={i} aria-hidden="true">{ch}</span>)}</strong>
         <input className="title" aria-label="Song title" value={song.title} onChange={(e) => edit((s) => ({ ...s, title: e.target.value, updated_at: new Date().toISOString() }), "title")} />
         <button className="play" onClick={() => act.current.play()} aria-label={engine.playing ? "Stop" : "Play"} data-testid="play">{engine.playing ? "■" : "▶"}</button>
         <label className="check" title="Play the selected section round and round instead of the song from there">

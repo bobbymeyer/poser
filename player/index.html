@@ -159,8 +159,8 @@ async function startAudio() {
     player = createPlayer(audio);
     player.setMidi(midiAccess, $("fallback").checked);
     setStatus("audioStatus", "Audio running. Looking for a SoundFont…");
-    const buf = await fetchDefaultSoundFont(new URL("../soundfonts/default.sf3", location.href));
-    if (buf) await useSoundFont(buf, "default.sf3");
+    const buf = await fetchDefaultSoundFont(new URL("../soundfonts/full.sf2", location.href));
+    if (buf) await useSoundFont(buf, "full.sf2");
     else {
       $("sfPick").hidden = false;
       setStatus("audioStatus", "No default SoundFont found. Choose a .sf2 or .sf3 file.", "bad");
